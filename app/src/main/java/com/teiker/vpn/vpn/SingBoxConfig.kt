@@ -6,9 +6,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Собирает JSON-конфиг sing-box под выбранный ключ (один outbound «proxy» + direct).
- * Формат рассчитан на sing-box 1.8–1.10; в 1.11+ часть полей (tun.address, dns.servers,
- * правила route) менялась — при использовании другого AAR поправьте имена полей здесь.
+ * Собирает JSON-конфиг sing-box 1.14 (libbox 1.14.12) под выбранный ключ:
+ * TUN-инбаунд, DNS, один outbound «proxy» + direct и маршрут по умолчанию через прокси.
+ *
+ * Особенности формата 1.12+:
+ *  - DNS-серверы описаны объектами с полем type: {"type":"udp","tag":"remote","server":"1.1.1.1","detour":"proxy"};
+ *  - правила маршрута используют action: "sniff", "hijack-dns";
+ *  - домен сервера прокси резолвится через DNS-сервер "local" (domain_resolver), чтобы не было петли.
  */
 object SingBoxConfig {
 
@@ -24,16 +28,12 @@ object SingBoxConfig {
                     JSONArray()
                         .put(
                             JSONObject()
+                                .put("type", "udp")
                                 .put("tag", "remote")
-                                .put("address", "https://1.1.1.1/dns-query")
+                                .put("server", "1.1.1.1")
                                 .put("detour", "proxy")
                         )
-                        .put(
-                            JSONObject()
-                                .put("tag", "local")
-                                .put("address", "local")
-                                .put("detour", "direct")
-                        )
+                        .put(JSONObject().put("type", "local").put("tag", "local"))
                 )
                 .put("final", "remote")
         )
@@ -52,9 +52,10 @@ object SingBoxConfig {
                 .put("final", "proxy")
                 .put(
                     "rules",
-                    JSONArray().put(
-                        JSONObject().put("ip_is_private", true).put("outbound", "direct")
-                    )
+                    JSONArray()
+                        .put(JSONObject().put("action", "sniff"))
+                        .put(JSONObject().put("protocol", "dns").put("action", "hijack-dns"))
+                        .put(JSONObject().put("ip_is_private", true).put("outbound", "direct"))
                 )
         )
         return root.toString()
@@ -79,6 +80,7 @@ object SingBoxConfig {
             Protocol.VLESS -> {
                 o.put("type", "vless").put("uuid", p.secret)
                 p.params["flow"]?.takeIf { it.isNotBlank() }?.let { o.put("flow", it) }
+                o.put("domain_resolver", "local")
                 applyTls(o, p)
                 applyTransport(o, p)
             }
@@ -87,11 +89,13 @@ object SingBoxConfig {
                     .put("uuid", p.secret)
                     .put("alter_id", p.params["aid"]?.toIntOrNull() ?: 0)
                     .put("security", p.params["scy"] ?: "auto")
+                    .put("domain_resolver", "local")
                 applyTls(o, p)
                 applyTransport(o, p)
             }
             Protocol.TROJAN -> {
                 o.put("type", "trojan").put("password", p.secret)
+                o.put("domain_resolver", "local")
                 applyTls(o, p)
                 applyTransport(o, p)
             }
@@ -100,8 +104,11 @@ object SingBoxConfig {
                 o.put("type", "shadowsocks")
                     .put("method", cred.substringBefore(':', "aes-256-gcm"))
                     .put("password", cred.substringAfter(':', ""))
+                    .put("domain_resolver", "local")
             }
-            Protocol.UNKNOWN -> o.put("type", "direct")
+            Protocol.UNKNOWN -> {
+                o.put("type", "direct")
+            }
         }
         return o
     }
@@ -117,7 +124,7 @@ object SingBoxConfig {
                 "utls",
                 JSONObject()
                     .put("enabled", true)
-                    .put("fingerprint", p.params["fp"] ?: "chrome")
+                    .put("fingerprint", p.params["fp"]?.ifBlank { "chrome" } ?: "chrome")
             )
         if (security == "reality") {
             tls.put(

@@ -4,28 +4,41 @@ import android.net.VpnService
 import com.teiker.vpn.data.VpnProfile
 
 /**
- * Ядро туннеля. Реализация получает уже настроенный Builder (адреса, маршруты, split-tunneling
- * по приложениям), сама создаёт TUN через builder.establish() и поднимает прокси-протокол.
+ * Ядро туннеля. Реализация сама создаёт TUN через переданный VpnService (PlatformInterface.openTun)
+ * и поднимает прокси-протокол.
  */
 interface TunnelEngine {
     /** true, если ядро реально присутствует и может поднять туннель. */
     fun isAvailable(): Boolean
 
+    /** Сообщение последней ошибки запуска (показывается пользователю). */
+    val lastError: String? get() = null
+
     /**
-     * Запускает туннель. [protect] нужно вызывать для всех сокетов ядра, идущих в сторону сервера,
-     * чтобы не уйти в собственный TUN (петля маршрутизации).
-     * @return true, если туннель запущен.
+     * Запускает туннель для профиля.
+     * @param includePackages приложения, которым разрешён VPN (режим «Только выбранные»)
+     * @param excludePackages приложения, идущие мимо VPN (режим «Все, кроме выбранных»)
      */
-    fun start(builder: VpnService.Builder, profile: VpnProfile, protect: (Int) -> Boolean): Boolean
+    fun start(
+        service: VpnService,
+        profile: VpnProfile,
+        includePackages: List<String>,
+        excludePackages: List<String>
+    ): Boolean
 
     /** Останавливает туннель и освобождает ресурсы. */
     fun stop()
 }
 
-/** Заглушка: ядро не подключено. Сервис покажет пользователю понятное сообщение. */
+/** Заглушка на случай, если ядро недоступно. */
 object DemoEngine : TunnelEngine {
     override fun isAvailable(): Boolean = false
-    override fun start(builder: VpnService.Builder, profile: VpnProfile, protect: (Int) -> Boolean): Boolean = false
+    override fun start(
+        service: VpnService,
+        profile: VpnProfile,
+        includePackages: List<String>,
+        excludePackages: List<String>
+    ): Boolean = false
     override fun stop() = Unit
 }
 

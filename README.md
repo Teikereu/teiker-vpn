@@ -53,13 +53,13 @@
 
 ## Установка
 
-1. Откройте [раздел Releases](https://github.com/Teikereu/teiker-vpn/releases/latest) и скачайте последний APK (`teiker-1.0.3.apk` или новее).
+1. Откройте [раздел Releases](https://github.com/Teikereu/teiker-vpn/releases/latest) и скачайте последний APK (`teiker-1.0.4.apk` или новее, ~88 МБ).
 2. Разрешите установку из неизвестных источников и установите APK.
 3. Откройте вкладку **«Ключи»**, вставьте ключ (или ссылку на подписку) и нажмите **«Добавить»**.
 4. Перейдите на **«Главную»** и нажмите большую кнопку подключения.
 5. Во вкладке **«Трафик»** выберите, какие приложения идут через VPN, а какие — обычным маршрутом.
 
-> ⚠️ **Ядро туннеля не встроено в APK.** Это отдельный `libbox.aar` от sing-box (см. [«Ядро туннеля»](#ядро-туннеля-важно)). Пока его нет, приложение запускается и всё показывает, но при нажатии «Подключить» честно пишет: «Ядро туннеля не подключено».
+> ✅ **Начиная с 1.0.4 ядро туннеля встроено** — это sing-box (libbox 1.14.12), подключённый Gradle-зависимостью с JitPack. В APK упакована только архитектура `arm64-v8a` (все современные телефоны), поэтому файл весит ~88 МБ. Подробности — в разделе [«Ядро туннеля»](#ядро-туннеля) ниже.
 
 ## Контроль трафика
 
@@ -74,13 +74,13 @@
 ## Обновления через GitHub Releases
 
 1. Приложение запрашивает `https://api.github.com/repos/Teikereu/teiker-vpn/releases/latest` при запуске (не чаще раза в 6 часов) и по кнопке «Проверить обновления · vX.Y.Z» на главной.
-2. Сравнивает тег релиза (`v1.0.3`) с установленной версией и показывает окно с названием и заметками релиза.
+2. Сравнивает тег релиза (`v1.0.4`) с установленной версией и показывает окно с названием и заметками релиза.
 3. По «Обновить» скачивает APK-ассет с прогресс-баром и запускает системную установку через `PackageInstaller` (при необходимости предлагает разрешить «Установка неизвестных приложений» и продолжает после возврата).
 
 **Как выпустить обновление:** поднимите `versionCode` и `versionName` в [`app/build.gradle.kts`](app/build.gradle.kts), закоммитьте, поставьте тег `v1.0.1` и отправьте — или соберите `assembleRelease` вручную и прикрепите APK к релизу:
 
 ```bash
-gh release create v1.0.3 app-release.apk --title "teiker 1.0.3" --notes "Что нового"
+gh release create v1.0.4 app-release.apk --title "teiker 1.0.4" --notes "Что нового"
 ```
 
 Все APK должны быть подписаны одним и тем же ключом (иначе Android откажется ставить обновление поверх). Секреты CI (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) уже добавлены в репозиторий; workflow — `.github/workflows/release.yml`.
@@ -104,25 +104,20 @@ gradle wrapper --gradle-version 8.9
 ./gradlew :app:assembleRelease
 ```
 
-**Проверено:** release-сборка `1.0.3` собрана Gradle 8.9 + JDK 17 + Android SDK 35 (`BUILD SUCCESSFUL`) и подписана release-keystore; APK проверен `apksigner verify` (схема v2, подписант `CN=teiker`) и `aapt2 dump badging` (`com.teiker.vpn`, versionCode `4`, versionName `1.0.3`). Готовый файл приложен к релизу `v1.0.3`.
+**Проверено:** release-сборка `1.0.4` собрана Gradle 8.9 + JDK 17 + Android SDK 35 (`BUILD SUCCESSFUL`) и подписана release-keystore; APK проверен `apksigner verify` (схема v2, подписант `CN=teiker`) и `aapt2 dump badging` (`com.teiker.vpn`, versionCode `5`, versionName `1.0.4`, native-code `arm64-v8a`, размер ~88,5 МБ). Готовый файл приложен к релизу `v1.0.4`.
 
-### Ядро туннеля (важно)
+### Ядро туннеля
 
-В проекте нет бинарника sing-box/Xray — это отдельный AAR. Код ядра изолирован в трёх файлах:
+Начиная с 1.0.4 в APK встроено ядро **sing-box — libbox 1.14.12** (`io.nekohasekai.libbox`). Подключается Gradle-зависимостью `com.github.singbox-libbox:libbox-android:1.14.12` с JitPack (репозиторий `singbox-libbox/libbox-android`). AAR весит ~114 МБ на 4 ABI, поэтому в APK через `abiFilters` попадает только `arm64-v8a` — файл ~88 МБ вместо ~317 МБ.
+
+Как устроено:
 
 - [`vpn/TunnelEngine.kt`](app/src/main/java/com/teiker/vpn/vpn/TunnelEngine.kt) — интерфейс `TunnelEngine` и выбор реализации;
-- [`vpn/SingBoxEngine.kt`](app/src/main/java/com/teiker/vpn/vpn/SingBoxEngine.kt) — адаптер к `libbox.aar` через рефлексию;
-- [`vpn/SingBoxConfig.kt`](app/src/main/java/com/teiker/vpn/vpn/SingBoxConfig.kt) — JSON-конфиг sing-box под ключ (VLESS/REALITY, VMess, Trojan, Shadowsocks).
+- [`vpn/SingBoxEngine.kt`](app/src/main/java/com/teiker/vpn/vpn/SingBoxEngine.kt) — запуск ядра: `Libbox.setup(SetupOptions)` → `Libbox.newCommandServer(handler, platform)` → `start()` → `startOrReloadService(json, OverrideOptions())`; реализация `PlatformInterface`: `openTun` создаёт TUN через сервис, `autoDetectInterfaceControl` вызывает `protect(fd)`, `startDefaultInterfaceMonitor` слушает `ConnectivityManager`;
+- [`vpn/SingBoxConfig.kt`](app/src/main/java/com/teiker/vpn/vpn/SingBoxConfig.kt) — JSON-конфиг sing-box 1.14 под ключ: TUN-инбаунд, DNS (`udp 1.1.1.1` через proxy + `local`), VLESS/REALITY, VMess, Trojan, Shadowsocks, WS/gRPC/HTTP-транспорт, правила `sniff` → `hijack-dns` → `ip_is_private → direct`;
+- [`vpn/TeikerVpnService.kt`](app/src/main/java/com/teiker/vpn/vpn/TeikerVpnService.kt) — `createTun(TunOptions)`: собирает `VpnService.Builder` (адреса, маршруты, DNS, `addAllowedApplication`/`addDisallowedApplication` для раздельного трафика), вызывает `establish()` и отдаёт файловый дескриптор TUN ядру.
 
-Чтобы поднять реальный туннель:
-
-1. Возьмите `libbox.aar` из релизов sing-box (сборка для Android).
-2. Положите его в `app/libs/libbox.aar` и раскомментируйте в `app/build.gradle.kts`:
-   ```kotlin
-   implementation(files("libs/libbox.aar"))
-   ```
-3. Сверьте сигнатуры в `SingBoxEngine.kt` (`Libbox.INSTANCE.newService(platform, config)`, `service.start()`, `PlatformInterface.openTun(...)`) под вашу версию libbox; поля конфига в `SingBoxConfig.kt` соответствуют sing-box 1.8–1.10 (в 1.11+ часть полей менялась).
-4. Пересоберите: когда `Class.forName("com.sagernet.libbox.Libbox")` найдётся, `isAvailable()` вернёт `true` и сервис поднимет настоящий TUN.
+Ядро взято из сторонней сборки `singbox-libbox/libbox-android` (SHA-256 AAR `32afbb74…fa46`), а не из официального релиза sing-box — при желании версию можно поднять в `app/build.gradle.kts`.
 
 ### Разрешения
 
@@ -156,15 +151,15 @@ teiker-vpn/
 - **Подписка вернула «App not supported»** — панели вроде Remnawave проверяют устройство по HWID-заголовкам (`x-hwid`, `x-device-os`, `x-device-type`, `x-device-model`, `x-ver-os`). Начиная с 1.0.2 приложение отправляет их автоматически (постоянный HWID хранится в SharedPreferences) и разбирает ответ Xray JSON — серверы с названиями стран и городов появляются в списке «Ключи».
 - **«Достигнут лимит устройств» / «Удалите старое устройство в боте»** — в подписке включён лимит устройств HWID. Удалите старое устройство в боте сервиса и нажмите «Добавить» ещё раз; приложение зарегистрируется как новое устройство.
 - **«Прошлый запуск завершился ошибкой»** — на главной появляется карточка со стеком последнего падения (файл `files/last_crash.txt`); текст можно скопировать и прислать разработчику.
-- **«Ядро туннеля не подключено»** — см. раздел «Ядро туннеля»: в APK нет `libbox.aar`, без него туннель не поднимается.
+- **«Ошибка запуска ядра» / «Не удалось подключиться»** — текст под ядром sing-box (например, ошибка конфигурации ключа или отказ сервера) выводится в баннере на главной как есть; пришлите его разработчику.
 
 ### Ограничения
 
-- **Нет встроенного ядра** — без `libbox.aar` туннель не поднимается (единственный по-настоящему крупный пробел).
+- В APK только `arm64-v8a` (все современные телефоны; x86/armeabi-v7a не упакованы, чтобы файл был ~88 МБ вместо ~320 МБ).
 - Трафик по приложениям — суммарный за 30 дней через `NetworkStatsManager`, а не живой счётчик сессии.
 - Счётчики на главной — дельта `TrafficStats.getTotal*Bytes()` с момента подключения (общий трафик устройства, не только туннеля).
 - Подписки — простой GET без автообновления; ротация ключей не реализована.
-- Запуск на реальном устройстве/эмуляторе при сборке не выполнялся — проверены компиляция, подпись и метаданные APK.
+- Запуск на реальном устройстве/эмуляторе при сборке не выполнялся — проверены компиляция, подпись и метаданные APK; работоспособность туннеля на конкретном устройстве не тестировалась.
 
 </details>
 
