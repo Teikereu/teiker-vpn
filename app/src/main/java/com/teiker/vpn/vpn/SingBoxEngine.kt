@@ -153,6 +153,7 @@ object SingBoxEngine : TunnelEngine {
     private class PlatformImpl : PlatformInterface {
 
         private var monitorCallback: ConnectivityManager.NetworkCallback? = null
+        private var currentListener: InterfaceUpdateListener? = null
 
         private fun cm(): ConnectivityManager? {
             val svc = SingBoxEngine.service ?: return null
@@ -172,27 +173,26 @@ object SingBoxEngine : TunnelEngine {
 
         override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
             stopMonitor()
+            currentListener = listener
             val manager = cm() ?: return
-            val callback = object : ConnectivityManager.NetworkCallback() {
-                private fun report(network: Network) {
-                    runCatching {
-                        val lp = manager.getLinkProperties(network) ?: return
-                        val name = lp.interfaceName ?: return
-                        val index = runCatching {
-                            java.net.NetworkInterface.getByName(name)?.index ?: 0
-                        }.getOrDefault(0)
-                        val caps = manager.getNetworkCapabilities(network)
-                        val metered = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == false
-                        listener.updateDefaultInterface(name, index, metered, false)
-                    }
-                }
 
+            // Сразу сообщаем ядру текущий интерфейс сети по умолчанию — не ждём колбэка.
+            // Без этого (или без разрешения ACCESS_NETWORK_STATE, когда ConnectivityManager
+            // бросает SecurityException) sing-box не знает, к какому интерфейсу привязывать
+            // исходящие сокеты, и подключение есть, а трафик не идёт.
+            reportCurrentInterface(manager, listener)
+
+            val callback = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    report(network)
+                    reportNetwork(manager, network, listener)
                 }
 
                 override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-                    report(network)
+                    reportNetwork(manager, network, listener)
+                }
+
+                override fun onLost(network: Network) {
+                    runCatching { listener.updateDefaultInterface("", -1, false, false) }
                 }
             }
             monitorCallback = callback
@@ -200,13 +200,48 @@ object SingBoxEngine : TunnelEngine {
         }
 
         override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
+            currentListener = null
             stopMonitor()
         }
 
         fun stopMonitor() {
+            currentListener = null
             val cb = monitorCallback ?: return
             monitorCallback = null
             cm()?.let { manager -> runCatching { manager.unregisterNetworkCallback(cb) } }
+        }
+
+        private fun reportCurrentInterface(manager: ConnectivityManager, listener: InterfaceUpdateListener) {
+            runCatching {
+                val active = manager.activeNetwork
+                if (active != null) {
+                    val caps = manager.getNetworkCapabilities(active)
+                    if (caps == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                        if (reportNetwork(manager, active, listener)) return
+                    }
+                }
+                // Запасной вариант: ищем любую не-VPN сеть с интернетом.
+                for (network in manager.allNetworks) {
+                    val caps = manager.getNetworkCapabilities(network) ?: continue
+                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
+                    if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                        if (reportNetwork(manager, network, listener)) return
+                    }
+                }
+                runCatching { listener.updateDefaultInterface("", -1, false, false) }
+            }
+        }
+
+        private fun reportNetwork(manager: ConnectivityManager, network: Network, listener: InterfaceUpdateListener): Boolean {
+            return try {
+                val lp = manager.getLinkProperties(network) ?: return false
+                val name = lp.interfaceName ?: return false
+                val index = java.net.NetworkInterface.getByName(name)?.index ?: return false
+                listener.updateDefaultInterface(name, index, false, false)
+                true
+            } catch (t: Throwable) {
+                false
+            }
         }
 
         override fun getInterfaces(): NetworkInterfaceIterator? = null

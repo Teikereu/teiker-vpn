@@ -4,6 +4,8 @@
 
     <!-- Сеть для подключения к серверу по ключу и загрузки подписок -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Отслеживание сети по умолчанию: без него ядро не узнаёт интерфейс и трафик не идёт -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- VPN-сервис работает как foreground service -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

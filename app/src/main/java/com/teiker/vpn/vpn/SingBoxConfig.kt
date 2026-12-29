@@ -28,7 +28,7 @@ object SingBoxConfig {
                     JSONArray()
                         .put(
                             JSONObject()
-                                .put("type", "udp")
+                                .put("type", "https")
                                 .put("tag", "remote")
                                 .put("server", "1.1.1.1")
                                 .put("detour", "proxy")
@@ -65,11 +65,11 @@ object SingBoxConfig {
         .put("type", "tun")
         .put("tag", "tun-in")
         .put("interface_name", "tun0")
-        .put("address", JSONArray().put("172.19.0.1/30"))
+        .put("address", JSONArray().put("172.19.0.1/30").put("fdfe:dcba:9876::1/126"))
         .put("mtu", 1500)
         .put("auto_route", true)
         .put("strict_route", true)
-        .put("stack", "system")
+        .put("stack", "mixed")
 
     private fun outbound(p: VpnProfile): JSONObject {
         val o = JSONObject()

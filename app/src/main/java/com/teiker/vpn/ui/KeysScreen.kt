@@ -4,6 +4,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -33,6 +35,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -51,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.teiker.vpn.data.KeyParser
+import com.teiker.vpn.data.PingManager
+import com.teiker.vpn.data.PingState
 import com.teiker.vpn.data.ProfileStore
 import com.teiker.vpn.data.SubscriptionFetcher
 import com.teiker.vpn.data.SubscriptionParser
@@ -63,6 +68,7 @@ import com.teiker.vpn.ui.theme.StrokeColor
 import com.teiker.vpn.ui.theme.Success
 import com.teiker.vpn.ui.theme.TextPrimary
 import com.teiker.vpn.ui.theme.TextSecondary
+import com.teiker.vpn.ui.theme.Warning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,6 +79,7 @@ fun KeysScreen() {
     val store = remember { ProfileStore.get(context) }
     val profiles by store.profiles.collectAsState()
     val selectedId by store.selectedProfileId.collectAsState()
+    val pings by PingManager.results.collectAsState()
 
     var input by rememberSaveable { mutableStateOf("") }
     var status by remember { mutableStateOf<String?>(null) }
@@ -122,6 +129,8 @@ fun KeysScreen() {
                         if (parsed.notices.isNotEmpty()) parts.add(parsed.notices.joinToString(" · "))
                         report(parts.joinToString(". "))
                         input = ""
+                        // Сразу проверяем пинг всех серверов списка.
+                        PingManager.pingAll(store.profiles.value)
                     } else {
                         val details = ArrayList<String>()
                         details.addAll(parsed.notices)
@@ -147,7 +156,10 @@ fun KeysScreen() {
             if (added.isEmpty()) "Такой ключ уже есть в списке"
             else "Добавлено ключей: ${added.size}"
         )
-        if (added.isNotEmpty()) input = ""
+        if (added.isNotEmpty()) {
+            input = ""
+            PingManager.pingAll(store.profiles.value)
+        }
     }
 
     LazyColumn(
@@ -279,14 +291,31 @@ fun KeysScreen() {
         }
 
         item {
-            Text(
-                "СОХРАНЁННЫЕ КЛЮЧИ · ${profiles.size}",
-                color = TextSecondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.sp,
-                modifier = Modifier.padding(top = 8.dp)
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "СОХРАНЁННЫЕ КЛЮЧИ · ${profiles.size}",
+                    color = TextSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.sp
+                )
+                if (profiles.isNotEmpty()) {
+                    TextButton(onClick = { PingManager.pingAll(profiles) }) {
+                        Icon(
+                            Icons.Rounded.Speed,
+                            contentDescription = null,
+                            tint = Accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Проверить пинг", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
         }
 
         if (profiles.isEmpty()) {
@@ -313,8 +342,13 @@ fun KeysScreen() {
                 ProfileRow(
                     profile = profile,
                     selected = profile.id == selectedId,
+                    ping = pings[profile.id],
+                    onPing = { PingManager.pingOne(profile) },
                     onSelect = { store.selectProfile(profile.id) },
-                    onDelete = { store.removeProfile(profile.id) }
+                    onDelete = {
+                        store.removeProfile(profile.id)
+                        PingManager.clear(profile.id)
+                    }
                 )
             }
         }
@@ -325,6 +359,8 @@ fun KeysScreen() {
 private fun ProfileRow(
     profile: VpnProfile,
     selected: Boolean,
+    ping: PingState?,
+    onPing: () -> Unit,
     onSelect: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -364,6 +400,8 @@ private fun ProfileRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
+        Spacer(Modifier.width(6.dp))
+        PingBadge(ping, onPing)
         IconButton(onClick = onDelete) {
             Icon(
                 Icons.Rounded.DeleteOutline,
@@ -372,6 +410,44 @@ private fun ProfileRow(
                 modifier = Modifier.size(20.dp)
             )
         }
+    }
+}
+
+/** Бейдж пинга сервера: «пинг» — ещё не проверяли, «…» — проверяется, «42 мс» / «нет ответа». Тап — перепроверить. */
+@Composable
+private fun PingBadge(ping: PingState?, onClick: () -> Unit) {
+    val label: String
+    val tint: Color
+    when (ping) {
+        null -> {
+            label = "пинг"
+            tint = TextSecondary
+        }
+        is PingState.Testing -> {
+            label = "…"
+            tint = TextSecondary
+        }
+        is PingState.Ok -> {
+            label = "${ping.ms} мс"
+            tint = when {
+                ping.ms < 120 -> Success
+                ping.ms < 350 -> Warning
+                else -> Danger
+            }
+        }
+        is PingState.Failed -> {
+            label = "нет ответа"
+            tint = Danger
+        }
+    }
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(tint.copy(alpha = 0.14f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        Text(label, color = tint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
