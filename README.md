@@ -107,6 +107,8 @@ VpnService.Builder умеет два списка приложений, и пр�
    ```
 5. Workflow `.github/workflows/release.yml` соберёт `app-release.apk` и прикрепит его к релизу `v1.0.1`. Приложение увидит релиз и покажет окно обновления.
 
+> Файл workflow лежит в проекте (`teiker-vpn/.github/workflows/release.yml`), но в репозиторий не загружен: у токена `gh` нет scope `workflow`, и GitHub API отвечает 404 на любой коммит с этим файлом. Добавьте его один раз через веб-интерфейс GitHub (Add file → Create new file, путь `.github/workflows/release.yml`, вставить содержимое файла) или выполните `gh auth refresh -s workflow` и загрузите файл заново.
+
 Вручную: можно и без CI — соберите `assembleRelease` с теми же переменными окружения (`KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) и прикрепите APK к GitHub Release с тегом `vX.Y.Z`.
 
 > Пока ни один релиз с APK не опубликован (APK ещё не собран — в среде не было JDK/Android SDK). Первый релиз `v1.0.0` нужно выпустить по шагам выше; после этого обновления заработают. HTML-страница релиза и ссылка `releases/latest` существуют только после публикации хотя бы одного релиза.
