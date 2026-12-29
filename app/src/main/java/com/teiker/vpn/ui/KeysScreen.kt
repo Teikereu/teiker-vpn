@@ -1,0 +1,345 @@
+package com.teiker.vpn.ui
+
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.teiker.vpn.data.KeyParser
+import com.teiker.vpn.data.ProfileStore
+import com.teiker.vpn.data.SubscriptionFetcher
+import com.teiker.vpn.data.VpnProfile
+import com.teiker.vpn.ui.theme.Accent
+import com.teiker.vpn.ui.theme.AccentCyan
+import com.teiker.vpn.ui.theme.CardBg
+import com.teiker.vpn.ui.theme.Danger
+import com.teiker.vpn.ui.theme.StrokeColor
+import com.teiker.vpn.ui.theme.Success
+import com.teiker.vpn.ui.theme.TextPrimary
+import com.teiker.vpn.ui.theme.TextSecondary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun KeysScreen() {
+    val context = LocalContext.current
+    val store = remember { ProfileStore.get(context) }
+    val profiles by store.profiles.collectAsState()
+    val selectedId by store.selectedProfileId.collectAsState()
+
+    var input by rememberSaveable { mutableStateOf("") }
+    var status by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun report(message: String, error: Boolean = false) {
+        status = message
+        statusIsError = error
+    }
+
+    fun importText(raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty()) {
+            report("Вставьте ключ или ссылку на подписку", true)
+            return
+        }
+
+        // Ссылка на подписку — загружаем в фоне.
+        if (text.startsWith("http://", ignoreCase = true) || text.startsWith("https://", ignoreCase = true)) {
+            if (!text.startsWith("https://", ignoreCase = true)) {
+                report("Подписка должна быть по https-ссылке", true)
+                return
+            }
+            busy = true
+            scope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) { SubscriptionFetcher.fetch(text) }
+                }
+                result.onSuccess { body ->
+                    val parsed = KeyParser.parse(body)
+                    if (parsed.isEmpty()) {
+                        report("В подписке не найдено ключей", true)
+                    } else {
+                        val added = store.addProfiles(parsed)
+                        report(
+                            if (added.isEmpty()) "Все ключи из подписки уже добавлены"
+                            else "Из подписки добавлено ключей: ${added.size}"
+                        )
+                        if (added.isNotEmpty()) input = ""
+                    }
+                }.onFailure { e ->
+                    report("Не удалось загрузить подписку: ${e.message ?: "сеть недоступна"}", true)
+                }
+                busy = false
+            }
+            return
+        }
+
+        val parsed = KeyParser.parse(text)
+        if (parsed.isEmpty()) {
+            report("Ключ не распознан. Поддерживаются vless://, vmess://, trojan://, ss://", true)
+            return
+        }
+        val added = store.addProfiles(parsed)
+        report(
+            if (added.isEmpty()) "Такой ключ уже есть в списке"
+            else "Добавлено ключей: ${added.size}"
+        )
+        if (added.isNotEmpty()) input = ""
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Column {
+                Text(
+                    "Ключи",
+                    color = TextPrimary,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Вставьте ключ (vless://, vmess://, trojan://, ss://) или https-ссылку на подписку — приложение разберёт его само.",
+                    color = TextSecondary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(4.dp))
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3,
+                maxLines = 6,
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    color = TextPrimary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                ),
+                placeholder = {
+                    Text("vless://uuid@host:443?…  или  https://…/sub", color = TextSecondary, fontSize = 13.sp)
+                },
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Accent,
+                    unfocusedBorderColor = StrokeColor,
+                    focusedContainerColor = CardBg,
+                    unfocusedContainerColor = CardBg,
+                    cursorColor = Accent,
+                    focusedPlaceholderColor = TextSecondary,
+                    unfocusedPlaceholderColor = TextSecondary
+                )
+            )
+        }
+
+        item {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = { importText(input) },
+                    enabled = !busy,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Accent,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Добавить", fontWeight = FontWeight.SemiBold)
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val clip = readClipboard(context)
+                        if (clip.isNullOrBlank()) report("Буфер обмена пуст", true)
+                        else importText(clip)
+                    },
+                    enabled = !busy,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        Icons.Rounded.ContentPaste,
+                        contentDescription = null,
+                        tint = AccentCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Из буфера", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        if (!status.isNullOrBlank()) {
+            item {
+                Text(
+                    text = status.orEmpty(),
+                    color = if (statusIsError) Danger else Success,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+
+        item {
+            Text(
+                "СОХРАНЁННЫЕ КЛЮЧИ · ${profiles.size}",
+                color = TextSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.sp,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+
+        if (profiles.isEmpty()) {
+            item {
+                val shape = RoundedCornerShape(16.dp)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(CardBg)
+                        .border(1.dp, StrokeColor, shape)
+                        .padding(20.dp)
+                ) {
+                    Text(
+                        "Пока пусто. Добавьте первый ключ — он сразу станет активным.",
+                        color = TextSecondary,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        } else {
+            items(profiles, key = { it.id }) { profile ->
+                ProfileRow(
+                    profile = profile,
+                    selected = profile.id == selectedId,
+                    onSelect = { store.selectProfile(profile.id) },
+                    onDelete = { store.removeProfile(profile.id) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileRow(
+    profile: VpnProfile,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(CardBg)
+            .border(1.dp, if (selected) Accent.copy(alpha = 0.7f) else StrokeColor, shape)
+            .padding(start = 6.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = onSelect,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = Accent,
+                unselectedColor = TextSecondary
+            )
+        )
+        Column(Modifier.weight(1f).padding(vertical = 2.dp)) {
+            Text(
+                profile.name,
+                color = TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "${profile.protocol.title} · ${profile.endpoint} · ${profile.transport}/${profile.security}",
+                color = TextSecondary,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        IconButton(onClick = onDelete) {
+            Icon(
+                Icons.Rounded.DeleteOutline,
+                contentDescription = "Удалить ключ",
+                tint = TextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun readClipboard(context: Context): String? {
+    val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
+    val clip = manager.primaryClip ?: return null
+    if (clip.itemCount == 0) return null
+    return clip.getItemAt(0).coerceToText(context)?.toString()
+}
