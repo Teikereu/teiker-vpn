@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.teiker.vpn.data.KeyParser
 import com.teiker.vpn.data.ProfileStore
 import com.teiker.vpn.data.SubscriptionFetcher
+import com.teiker.vpn.data.SubscriptionParser
 import com.teiker.vpn.data.VpnProfile
 import com.teiker.vpn.ui.theme.Accent
 import com.teiker.vpn.ui.theme.AccentCyan
@@ -77,6 +78,7 @@ fun KeysScreen() {
     var status by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var announce by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     fun report(message: String, error: Boolean = false) {
@@ -100,19 +102,32 @@ fun KeysScreen() {
             busy = true
             scope.launch {
                 val result = runCatching {
-                    withContext(Dispatchers.IO) { SubscriptionFetcher.fetch(text) }
+                    withContext(Dispatchers.IO) {
+                        val resp = SubscriptionFetcher.fetch(context, text)
+                        resp to SubscriptionParser.parse(resp.body)
+                    }
                 }
-                result.onSuccess { body ->
-                    val parsed = KeyParser.parse(body)
-                    if (parsed.isEmpty()) {
-                        report("В подписке не найдено ключей", true)
-                    } else {
-                        val added = store.addProfiles(parsed)
-                        report(
-                            if (added.isEmpty()) "Все ключи из подписки уже добавлены"
-                            else "Из подписки добавлено ключей: ${added.size}"
+                result.onSuccess { pair ->
+                    val resp = pair.first
+                    val parsed = pair.second
+                    announce = resp.announce?.takeIf { it.isNotBlank() }
+
+                    if (parsed.profiles.isNotEmpty()) {
+                        val added = store.addProfiles(parsed.profiles)
+                        val parts = ArrayList<String>()
+                        parts.add(
+                            if (added.isEmpty()) "Все серверы из подписки уже добавлены"
+                            else "Из подписки добавлено серверов: ${added.size}"
                         )
-                        if (added.isNotEmpty()) input = ""
+                        if (parsed.notices.isNotEmpty()) parts.add(parsed.notices.joinToString(" · "))
+                        report(parts.joinToString(". "))
+                        input = ""
+                    } else {
+                        val details = ArrayList<String>()
+                        details.addAll(parsed.notices)
+                        if (resp.hwidMaxDevicesReached) details.add("Достигнут лимит устройств — удалите старое устройство в боте сервиса")
+                        if (resp.hwidNotSupported) details.add("Панель не приняла приложение (HWID)")
+                        report(details.distinct().joinToString(". ").ifBlank { "В подписке не найдено серверов" }, true)
                     }
                 }.onFailure { e ->
                     report("Не удалось загрузить подписку: ${e.message ?: "сеть недоступна"}", true)
@@ -122,7 +137,7 @@ fun KeysScreen() {
             return
         }
 
-        val parsed = KeyParser.parse(text)
+        val parsed = runCatching { KeyParser.parse(text) }.getOrDefault(emptyList())
         if (parsed.isEmpty()) {
             report("Ключ не распознан. Поддерживаются vless://, vmess://, trojan://, ss://", true)
             return
@@ -150,7 +165,7 @@ fun KeysScreen() {
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Вставьте ключ (vless://, vmess://, trojan://, ss://) или https-ссылку на подписку — приложение разберёт его само.",
+                    "Вставьте ключ vless://, vmess://, trojan://, ss:// или https-ссылку на подписку — разберём его сами.",
                     color = TextSecondary,
                     fontSize = 13.sp,
                     lineHeight = 18.sp
@@ -204,7 +219,7 @@ fun KeysScreen() {
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Добавить", fontWeight = FontWeight.SemiBold)
+                    Text(if (busy) "Загрузка…" else "Добавить", fontWeight = FontWeight.SemiBold)
                 }
 
                 OutlinedButton(
@@ -235,8 +250,31 @@ fun KeysScreen() {
                     text = status.orEmpty(),
                     color = if (statusIsError) Danger else Success,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 18.sp
                 )
+            }
+        }
+
+        // Объявление от панели подписки (заголовок Announce)
+        if (!announce.isNullOrBlank()) {
+            item {
+                val shape = RoundedCornerShape(16.dp)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(Accent.copy(alpha = 0.10f))
+                        .border(1.dp, Accent.copy(alpha = 0.30f), shape)
+                        .padding(14.dp)
+                ) {
+                    Text(
+                        announce.orEmpty(),
+                        color = TextPrimary,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp
+                    )
+                }
             }
         }
 
@@ -263,9 +301,10 @@ fun KeysScreen() {
                         .padding(20.dp)
                 ) {
                     Text(
-                        "Пока пусто. Добавьте первый ключ — он сразу станет активным.",
+                        "Пока пусто. Добавьте первый ключ или подписку — серверы появятся здесь списком с названиями стран и городов.",
                         color = TextSecondary,
-                        fontSize = 13.sp
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
                     )
                 }
             }

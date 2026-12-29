@@ -49,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.teiker.vpn.BuildConfig
+import com.teiker.vpn.TeikerApp
 import com.teiker.vpn.data.ProfileStore
 import com.teiker.vpn.ui.theme.Accent
 import com.teiker.vpn.ui.theme.AccentCyan
@@ -90,6 +92,15 @@ fun HomeScreen(onOpenKeys: () -> Unit) {
     val profiles by store.profiles.collectAsState()
     val selectedId by store.selectedProfileId.collectAsState()
     val activeProfile = profiles.firstOrNull { it.id == selectedId } ?: profiles.firstOrNull()
+
+    // Если прошлый запуск завершился падением — показываем сохранённый стек.
+    var crashText by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        val file = java.io.File(context.filesDir, TeikerApp.CRASH_FILE)
+        if (file.exists()) {
+            crashText = runCatching { file.readText().take(900) }.getOrNull()
+        }
+    }
 
     val consentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -190,6 +201,15 @@ fun HomeScreen(onOpenKeys: () -> Unit) {
         } else if (state.state == VpnState.DISCONNECTED && profiles.isEmpty()) {
             Spacer(Modifier.height(12.dp))
             InfoCard("Вставьте ключ подключения во вкладке «Ключи», чтобы подключиться.")
+            Spacer(Modifier.height(8.dp))
+        }
+
+        if (!crashText.isNullOrBlank()) {
+            Spacer(Modifier.height(8.dp))
+            CrashCard(crashText.orEmpty()) {
+                crashText = null
+                runCatching { java.io.File(context.filesDir, TeikerApp.CRASH_FILE).delete() }
+            }
             Spacer(Modifier.height(8.dp))
         }
 
@@ -482,6 +502,38 @@ private fun ErrorBanner(message: String) {
             Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, tint = Danger, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(10.dp))
             Text(message, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+    }
+}
+
+@Composable
+private fun CrashCard(text: String, onDismiss: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Card(
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = Danger.copy(alpha = 0.10f)),
+        modifier = Modifier.fillMaxWidth().border(1.dp, Danger.copy(alpha = 0.3f), shape)
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(
+                "Прошлый запуск завершился ошибкой",
+                color = Danger,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text,
+                color = TextSecondary,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+                maxLines = 12,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(4.dp))
+            TextButton(onClick = onDismiss) {
+                Text("Скрыть", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
         }
     }
 }
