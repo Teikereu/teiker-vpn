@@ -12,8 +12,8 @@ android {
         applicationId = "com.teiker.vpn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
     }
 
     // Подпись release-сборки берётся из переменных окружения (задаются в GitHub Actions из secrets).

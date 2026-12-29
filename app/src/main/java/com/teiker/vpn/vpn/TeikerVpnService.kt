@@ -53,6 +53,13 @@ class TeikerVpnService : VpnService() {
 
         val store = ProfileStore.get(this)
         val profile = store.activeProfile()
+
+        // ВАЖНО: после startForegroundService() нужно сразу вызвать startForeground().
+        // Если сервис остановится (stopSelf) без этого, система принудительно завершит
+        // приложение с ForegroundServiceDidNotStartInTimeException — даже если ошибка
+        // возникла до начала подключения (например, ядро туннеля не подключено).
+        startForegroundNotification(profile?.name ?: "teiker")
+
         if (profile == null) {
             fail("Сначала добавьте ключ во вкладке «Ключи»")
             return
@@ -63,8 +70,6 @@ class TeikerVpnService : VpnService() {
             fail("Ядро туннеля не подключено. Добавьте libbox.aar — см. README, раздел «Ядро туннеля»")
             return
         }
-
-        startForegroundNotification(profile.name)
 
         val builder = Builder()
             .setSession("teiker")
@@ -168,10 +173,16 @@ class TeikerVpnService : VpnService() {
 
     private fun startForegroundNotification(profileName: String) {
         val notification = buildNotification(profileName)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        val withType = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        }.isSuccess
+        if (!withType) {
+            // На некоторых прошивках тип specialUse может быть запрещён — пробуем без типа.
+            runCatching { startForeground(NOTIFICATION_ID, notification) }
         }
         foregroundStarted = true
     }
@@ -209,7 +220,7 @@ class TeikerVpnService : VpnService() {
     private fun stopForegroundCompat() {
         if (!foregroundStarted) return
         foregroundStarted = false
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
     }
 
     companion object {

@@ -53,7 +53,7 @@
 
 ## Установка
 
-1. Откройте [раздел Releases](https://github.com/Teikereu/teiker-vpn/releases/latest) и скачайте последний APK (`teiker-1.0.2.apk` или новее).
+1. Откройте [раздел Releases](https://github.com/Teikereu/teiker-vpn/releases/latest) и скачайте последний APK (`teiker-1.0.3.apk` или новее).
 2. Разрешите установку из неизвестных источников и установите APK.
 3. Откройте вкладку **«Ключи»**, вставьте ключ (или ссылку на подписку) и нажмите **«Добавить»**.
 4. Перейдите на **«Главную»** и нажмите большую кнопку подключения.
@@ -74,13 +74,13 @@
 ## Обновления через GitHub Releases
 
 1. Приложение запрашивает `https://api.github.com/repos/Teikereu/teiker-vpn/releases/latest` при запуске (не чаще раза в 6 часов) и по кнопке «Проверить обновления · vX.Y.Z» на главной.
-2. Сравнивает тег релиза (`v1.0.2`) с установленной версией и показывает окно с названием и заметками релиза.
+2. Сравнивает тег релиза (`v1.0.3`) с установленной версией и показывает окно с названием и заметками релиза.
 3. По «Обновить» скачивает APK-ассет с прогресс-баром и запускает системную установку через `PackageInstaller` (при необходимости предлагает разрешить «Установка неизвестных приложений» и продолжает после возврата).
 
 **Как выпустить обновление:** поднимите `versionCode` и `versionName` в [`app/build.gradle.kts`](app/build.gradle.kts), закоммитьте, поставьте тег `v1.0.1` и отправьте — или соберите `assembleRelease` вручную и прикрепите APK к релизу:
 
 ```bash
-gh release create v1.0.2 app-release.apk --title "teiker 1.0.2" --notes "Что нового"
+gh release create v1.0.3 app-release.apk --title "teiker 1.0.3" --notes "Что нового"
 ```
 
 Все APK должны быть подписаны одним и тем же ключом (иначе Android откажется ставить обновление поверх). Секреты CI (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) уже добавлены в репозиторий; workflow — `.github/workflows/release.yml`.
@@ -104,7 +104,7 @@ gradle wrapper --gradle-version 8.9
 ./gradlew :app:assembleRelease
 ```
 
-**Проверено:** release-сборка `1.0.2` собрана Gradle 8.9 + JDK 17 + Android SDK 35 (`BUILD SUCCESSFUL`) и подписана release-keystore; APK проверен `apksigner verify` (схема v2, подписант `CN=teiker`) и `aapt2 dump badging` (`com.teiker.vpn`, versionCode `3`, versionName `1.0.2`). Готовый файл приложен к релизу `v1.0.2`.
+**Проверено:** release-сборка `1.0.3` собрана Gradle 8.9 + JDK 17 + Android SDK 35 (`BUILD SUCCESSFUL`) и подписана release-keystore; APK проверен `apksigner verify` (схема v2, подписант `CN=teiker`) и `aapt2 dump badging` (`com.teiker.vpn`, versionCode `4`, versionName `1.0.3`). Готовый файл приложен к релизу `v1.0.3`.
 
 ### Ядро туннеля (важно)
 
