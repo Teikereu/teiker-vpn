@@ -1,115 +1,141 @@
-# teiker — VPN-клиент для Android
+<p align="center">
+  <img src="docs/banner.png" alt="teiker — VPN-клиент для Android" width="100%">
+</p>
 
-Минималистичный VPN-клиент в стиле Happ Plus / Incy: вставляешь ключ — подключаешься, а во вкладке «Трафик» выбираешь, какие приложения идут через VPN, а какие — обычным маршрутом.
+<p align="center">
+  <b>Вставил ключ — подключился. А что идёт через VPN, а что обычным маршрутом — решаете вы.</b>
+</p>
 
-- **Название и бренд:** teiker
-- **Платформа:** Android 8.0+ (minSdk 26), targetSdk 35
-- **Стек:** Kotlin 2.0, Jetpack Compose, Material 3, VpnService
-- **Пакет:** `com.teiker.vpn`
+<p align="center">
+  <a href="https://github.com/Teikereu/teiker-vpn/releases/latest"><img src="https://img.shields.io/github/v/release/Teikereu/teiker-vpn?style=for-the-badge&color=5B8CFF&labelColor=101827" alt="Последний релиз"></a>
+  <a href="https://github.com/Teikereu/teiker-vpn/releases"><img src="https://img.shields.io/github/downloads/Teikereu/teiker-vpn/total?style=for-the-badge&color=22D3EE&labelColor=101827" alt="Скачивания"></a>
+  <a href="https://github.com/Teikereu/teiker-vpn/commits/main"><img src="https://img.shields.io/github/last-commit/Teikereu/teiker-vpn?style=for-the-badge&color=7C5CFF&labelColor=101827" alt="Последний коммит"></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B-34D399?style=for-the-badge&logo=android&logoColor=white&labelColor=101827" alt="Android 8.0+">
+  <img src="https://img.shields.io/badge/Kotlin-2.0-7C5CFF?style=for-the-badge&logo=kotlin&logoColor=white&labelColor=101827" alt="Kotlin 2.0">
+</p>
 
-## Что уже есть
+<p align="center">
+  <a href="https://github.com/Teikereu/teiker-vpn/releases/latest"><b>⬇️ Скачать APK</b></a> ·
+  <a href="#скриншоты">Скриншоты</a> ·
+  <a href="#возможности">Возможности</a> ·
+  <a href="#контроль-трафика">Контроль трафика</a> ·
+  <a href="#сборка">Сборка</a>
+</p>
 
-| Экран | Что делает |
+---
+
+## Скриншоты
+
+<p align="center">
+  <img src="docs/screens.png" alt="Экраны teiker: Главная, Ключи, Контроль трафика" width="100%">
+</p>
+
+<p align="center"><sub>Главная · Ключи · Контроль трафика — макеты, повторяющие интерфейс приложения один в один</sub></p>
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/screens/home.png" width="250" alt="Главная"><br><b>Главная</b><br><sub>орб подключения, счётчики, время сессии</sub></td>
+    <td align="center"><img src="docs/screens/keys.png" width="250" alt="Ключи"><br><b>Ключи</b><br><sub>ключи и подписки в один шаг</sub></td>
+    <td align="center"><img src="docs/screens/traffic.png" width="250" alt="Контроль трафика"><br><b>Контроль трафика</b><br><sub>что в VPN, а что мимо</sub></td>
+  </tr>
+</table>
+
+## Возможности
+
+| | |
 |---|---|
-| **Главная** | Большой анимированный орб «Подключить / Отключить», статус, активный ключ, счётчики отдано/принято и время сессии |
-| **Ключи** | Вставка ключа вручную или из буфера; загрузка https-подписки; список сохранённых ключей с выбором активного и удалением |
-| **Трафик** | Режимы «Все», «Только выбранные», «Все, кроме выбранных»; поиск; список приложений с иконками, трафиком за 30 дней и переключателями |
+| 🔑 **Ключ → подключение** | Вставьте ключ `vless://`, `vmess://`, `trojan://`, `ss://` или https-ссылку на подписку — приложение разберёт его само. Поддержка REALITY, `flow`, WS/gRPC, SNI и остальных параметров ключа. |
+| 🧭 **Контроль трафика по приложениям** | Три режима: «Все», «Только выбранные», «Все, кроме выбранных». Реализовано на уровне Android `VpnService.Builder` — `addAllowedApplication` / `addDisallowedApplication`. |
+| 📊 **Статистика** | Трафик каждого приложения за 30 дней, счётчики «Отдано / Принято» и время сессии на главной. |
+| 🔄 **Обновления из GitHub** | Приложение само смотрит последний релиз в этом репозитории и показывает окно «Доступно обновление» с описанием изменений. Обновление ставится из приложения — без магазина. |
+| 🌙 **Тёмный неоновый дизайн** | Jetpack Compose + Material 3: градиентный орб подключения с пульсацией, стеклянные карточки, тёмная палитра. |
+| 🪶 **Без лишнего** | Kotlin 2.0, minSdk 26 (Android 8.0+), targetSdk 35, без рекламы и трекеров. |
 
-Плюс встроенные **обновления из GitHub Releases**: при запуске (не чаще раза в 6 часов) и по кнопке «Проверить обновления» на главной приложение смотрит последний релиз в репозитории; если версия новее — показывает окно с описанием изменений, скачивает APK с прогрессом и запускает установку. Исходники лежат на GitHub: `https://github.com/Teikereu/teiker-vpn`, релизы: `https://github.com/Teikereu/teiker-vpn/releases`.
+## Установка
 
-Парсер ключей (`KeyParser`) понимает:
-- `vless://…` (включая `security=reality`, `flow`, `type=ws/grpc`, `sni`, `pbk`, `sid`, `fp`)
-- `vmess://…` (base64 JSON)
-- `trojan://…`
-- `ss://…` (SIP002)
-- base64-подписку списком ссылок (в т.ч. по https-URL)
+1. Откройте [раздел Releases](https://github.com/Teikereu/teiker-vpn/releases/latest) и скачайте `teiker-1.0.0.apk`.
+2. Разрешите установку из неизвестных источников и установите APK.
+3. Откройте вкладку **«Ключи»**, вставьте ключ (или ссылку на подписку) и нажмите **«Добавить»**.
+4. Перейдите на **«Главную»** и нажмите большую кнопку подключения.
+5. Во вкладке **«Трафик»** выберите, какие приложения идут через VPN, а какие — обычным маршрутом.
 
-## Раздельный трафик — как это устроено
+> ⚠️ **Ядро туннеля не встроено в APK.** Это отдельный `libbox.aar` от sing-box (см. [«Ядро туннеля»](#ядро-туннеля-важно)). Пока его нет, приложение запускается и всё показывает, но при нажатии «Подключить» честно пишет: «Ядро туннеля не подключено».
 
-VpnService.Builder умеет два списка приложений, и приложение использует их напрямую:
+## Контроль трафика
 
-| Режим | Вызов | Результат |
+| Режим | Что вызывает приложение | Что получается |
 |---|---|---|
-| Все приложения | списки не задаются | в VPN идёт весь трафик |
-| Только выбранные | `builder.addAllowedApplication(pkg)` | через VPN идут только отмеченные |
-| Все, кроме выбранных | `builder.addDisallowedApplication(pkg)` | отмеченные идут обычным маршрутом |
+| **Все приложения** | списки не задаются | весь трафик идёт через VPN |
+| **Только выбранные** | `builder.addAllowedApplication(pkg)` | через VPN идут только отмеченные приложения |
+| **Все, кроме выбранных** | `builder.addDisallowedApplication(pkg)` | отмеченные приложения идут мимо VPN, остальные — через VPN |
 
-Само приложение `com.teiker.vpn` всегда добавляется в `addDisallowedApplication`, чтобы не уйти в собственный туннель.
+Само приложение `com.teiker.vpn` всегда исключается из туннеля, чтобы не уйти в собственный маршрут. Список приложений и их трафик берутся из `PackageManager` и `NetworkStatsManager` (нужно выдать разрешение «Статистика использования» — приложение само предложит).
 
-## Ядро туннеля (важно прочитать)
+## Обновления через GitHub Releases
 
-В проекте нет встроенного бинарника sing-box/Xray — это отдельный AAR, который нужно подключить. Пока его нет, приложение **собирается и открывается**, все экраны и настройки работают, но при нажатии «Подключить» появляется честная ошибка «Ядро туннеля не подключено».
+1. Приложение запрашивает `https://api.github.com/repos/Teikereu/teiker-vpn/releases/latest` при запуске (не чаще раза в 6 часов) и по кнопке «Проверить обновления · vX.Y.Z» на главной.
+2. Сравнивает тег релиза (`v1.0.1`) с установленной версией и показывает окно с названием и заметками релиза.
+3. По «Обновить» скачивает APK-ассет с прогресс-баром и запускает системную установку через `PackageInstaller` (при необходимости предлагает разрешить «Установка неизвестных приложений» и продолжает после возврата).
 
-Код ядра изолирован в трёх файлах:
+**Как выпустить обновление:** поднимите `versionCode` и `versionName` в [`app/build.gradle.kts`](app/build.gradle.kts), закоммитьте, поставьте тег `v1.0.1` и отправьте — или соберите `assembleRelease` вручную и прикрепите APK к релизу:
 
-- `vpn/TunnelEngine.kt` — интерфейс `TunnelEngine` + выбор реализации (`EngineProvider`)
-- `vpn/SingBoxEngine.kt` — адаптер к `libbox.aar` через рефлексию (чтобы проект собирался без AAR)
-- `vpn/SingBoxConfig.kt` — сборка JSON-конфига sing-box под ключ (VLESS/REALITY, VMess, Trojan, Shadowsocks)
+```bash
+gh release create v1.0.1 app-release.apk --title "teiker 1.0.1" --notes "Что нового"
+```
+
+Все APK должны быть подписаны одним и тем же ключом (иначе Android откажется ставить обновление поверх). Секреты CI (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) уже добавлены в репозиторий; workflow — `.github/workflows/release.yml`.
+
+<details>
+<summary><b>Как собрать и как устроен проект</b> (нажмите, чтобы развернуть)</summary>
+
+### Сборка
+
+Требуется JDK 17, Android SDK 35 и Gradle 8.9 (Android Studio Ladybug+ подойдёт):
+
+```bash
+# из папки teiker-vpn
+gradle wrapper --gradle-version 8.9
+./gradlew :app:assembleDebug        # debug-APK для проверки
+```
+
+Для release-сборки задайте переменные окружения `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` и выполните:
+
+```bash
+./gradlew :app:assembleRelease
+```
+
+**Проверено:** release-сборка `1.0.0` собрана Gradle 8.9 + JDK 17 + Android SDK 35 (`BUILD SUCCESSFUL`) и подписана release-keystore; APK проверен `apksigner verify` (схема v2, подписант `CN=teiker`) и `aapt2 dump badging` (`com.teiker.vpn`, versionCode `1`, versionName `1.0.0`). Готовый файл приложен к релизу `v1.0.0`.
+
+### Ядро туннеля (важно)
+
+В проекте нет бинарника sing-box/Xray — это отдельный AAR. Код ядра изолирован в трёх файлах:
+
+- [`vpn/TunnelEngine.kt`](app/src/main/java/com/teiker/vpn/vpn/TunnelEngine.kt) — интерфейс `TunnelEngine` и выбор реализации;
+- [`vpn/SingBoxEngine.kt`](app/src/main/java/com/teiker/vpn/vpn/SingBoxEngine.kt) — адаптер к `libbox.aar` через рефлексию;
+- [`vpn/SingBoxConfig.kt`](app/src/main/java/com/teiker/vpn/vpn/SingBoxConfig.kt) — JSON-конфиг sing-box под ключ (VLESS/REALITY, VMess, Trojan, Shadowsocks).
 
 Чтобы поднять реальный туннель:
 
-1. Возьмите `libbox.aar` из релизов sing-box (сборка `sing-box` для Android / `libbox`).
+1. Возьмите `libbox.aar` из релизов sing-box (сборка для Android).
 2. Положите его в `app/libs/libbox.aar` и раскомментируйте в `app/build.gradle.kts`:
    ```kotlin
    implementation(files("libs/libbox.aar"))
    ```
-3. Сверьте сигнатуры в `SingBoxEngine.kt`: используется `Libbox.INSTANCE.newService(platform, config)`, `service.start()`, `PlatformInterface.openTun(...)`. Имена полей и формат конфига в `SingBoxConfig.kt` соответствуют sing-box 1.8–1.10; в 1.11+ часть полей менялась (`tun.address`, `dns.servers`, правила `route`) — поправьте под выбранную версию.
-4. Пересоберите. Когда `Class.forName("com.sagernet.libbox.Libbox")` найдётся, `isAvailable()` вернёт `true` и сервис поднимет настоящий TUN.
+3. Сверьте сигнатуры в `SingBoxEngine.kt` (`Libbox.INSTANCE.newService(platform, config)`, `service.start()`, `PlatformInterface.openTun(...)`) под вашу версию libbox; поля конфига в `SingBoxConfig.kt` соответствуют sing-box 1.8–1.10 (в 1.11+ часть полей менялась).
+4. Пересоберите: когда `Class.forName("com.sagernet.libbox.Libbox")` найдётся, `isAvailable()` вернёт `true` и сервис поднимет настоящий TUN.
 
-> Адаптер написан защищённо: если AAR другой версии и что-то не совпало, `start()` вернёт `false` и пользователь увидит ошибку, а не падение приложения.
-
-## Сборка
-
-Требуется Android Studio (Koala / Ladybug или новее) с JDK 17 и Android SDK 35.
-
-1. Открыть папку `teiker-vpn` в Android Studio → дождаться синхронизации Gradle.
-2. Run ▶ на устройстве или эмуляторе.
-3. Для командной строки: `gradle wrapper --gradle-version 8.9`, затем `./gradlew assembleDebug` (файла `gradle-wrapper.jar` в репозитории нет — Android Studio подставит дистрибутив сама).
-
-**Проверено:** release-сборка `1.0.0` собрана Gradle 8.9 + JDK 17 + Android SDK 35 (`:app:assembleRelease`, BUILD SUCCESSFUL) и подписана release-keystore. APK проверен `apksigner verify` (схема v2, подписант `CN=teiker`) и `aapt2 dump badging` (`com.teiker.vpn`, versionCode `1`, versionName `1.0.0`, minSdk 26, targetSdk 35). Готовый файл приложен к релизу `v1.0.0` и лежит в рабочей папке как `teiker-1.0.0.apk`. Запуск на реальном устройстве или эмуляторе не выполнялся — в среде сборки нет устройства.
-
-## Разрешения
+### Разрешения
 
 | Разрешение | Зачем |
 |---|---|
 | `INTERNET` | подключение к серверу по ключу, загрузка подписки |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` | VPN работает как foreground service с уведомлением |
-| `POST_NOTIFICATIONS` | показать уведомление о активном VPN (Android 13+) |
-| `QUERY_ALL_PACKAGES` | показать список установленных приложений |
-| `PACKAGE_USAGE_STATS` | трафик по приложениям; выдаётся пользователем вручную в «Настройки → Статистика использования» |
-| `REQUEST_INSTALL_PACKAGES` | установка скачанного APK-обновления (пользователь подтверждает в настройках) |
+| `POST_NOTIFICATIONS` | показать уведомление об активном VPN (Android 13+) |
+| `QUERY_ALL_PACKAGES` | список установленных приложений |
+| `PACKAGE_USAGE_STATS` | трафик по приложениям (выдаётся в «Настройки → Статистика использования») |
+| `REQUEST_INSTALL_PACKAGES` | установка APK-обновления |
 
-## Обновления через GitHub Releases
-
-Как это работает:
-
-1. Приложение делает GET `https://api.github.com/repos/Teikereu/teiker-vpn/releases/latest` (без токена, поэтому репозиторий публичный).
-2. Сравнивает `tag_name` релиза (например `v1.0.1`) с текущей `versionName` (`BuildConfig.VERSION_NAME`). Если версия новее и пользователь не нажимал «Позже» для неё — показывает окно с названием и текстом релиза (заметки берутся из `body` релиза).
-3. По кнопке «Обновить» скачивает первый ассет с расширением `.apk` в `cacheDir/updates`, показывает прогресс.
-4. Устанавливает через `PackageInstaller` (системное окно «Установить?»). Если Android требует разрешение «Установка неизвестных приложений» — открывает соответствующую настройку и продолжает после возврата.
-5. Настройки: владелец/репозиторий — в `app/src/main/java/com/teiker/vpn/update/UpdateConfig.kt`; интервал фоновой проверки — `AUTO_CHECK_INTERVAL_MS` (по умолчанию 6 часов).
-
-### Как выпустить обновление
-
-Нужны один раз сделанные шаги (keystore + secrets):
-
-1. Keystore уже создан: `keystore\teiker-release.jks` в рабочей папке проекта (рядом с `teiker-vpn`, **не** в репозитории), alias `teiker`, пароли и отпечаток — в `keystore\keystore-credentials.txt`. Храните его: все будущие APK должны быть подписаны **этим же** ключом, иначе Android не даст установить обновление поверх.
-2. Секреты репозитория `Teikereu/teiker-vpn` уже прописаны: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` (Settings → Secrets and variables → Actions).
-3. Поднимите `versionCode` и `versionName` в `app/build.gradle.kts` (versionName = тег без `v`, например `1.0.1`).
-4. Закоммитьте, поставьте тег и отправьте:
-   ```
-   git tag v1.0.1
-   git push origin main --tags
-   ```
-5. Workflow `.github/workflows/release.yml` соберёт `app-release.apk` и прикрепит его к релизу `v1.0.1`. Приложение увидит релиз и покажет окно обновления.
-
-> Файл workflow лежит в проекте (`teiker-vpn/.github/workflows/release.yml`), но в репозиторий не загружен: у токена `gh` нет scope `workflow`, и GitHub API отвечает 404 на любой коммит с этим файлом. Добавьте его один раз через веб-интерфейс GitHub (Add file → Create new file, путь `.github/workflows/release.yml`, вставить содержимое файла) или выполните `gh auth refresh -s workflow` и загрузите файл заново.
-
-Вручную: можно и без CI — соберите `assembleRelease` с теми же переменными окружения (`KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) и прикрепите APK к GitHub Release с тегом `vX.Y.Z`.
-
-> Релиз `v1.0.0` уже опубликован с APK `teiker-1.0.0.apk`, поэтому проверка обновлений работает «вживую»: установленное приложение 1.0.0 считает себя актуальным, а после публикации релиза с тегом выше (например `v1.0.1`) покажет окно обновления. Вручную релиз можно собрать и выложить так: `assembleRelease` с переменными окружения `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` (keystore — тот же, `keystore\teiker-release.jks`), затем `gh release create v1.0.1 app-release.apk --title "teiker 1.0.1" --notes "Что нового"`.
-
-## Структура проекта
+### Структура проекта
 
 ```
 teiker-vpn/
@@ -121,17 +147,22 @@ teiker-vpn/
 │  ├─ update/     UpdateConfig, UpdateInfo, UpdateChecker, UpdateManager, ApkInstaller, InstallResultReceiver
 │  └─ ui/         AppShell, HomeScreen, KeysScreen, SplitTunnelScreen, UpdateDialog, Format, theme/
 ├─ .github/workflows/release.yml   сборка и публикация APK по тегу v*
-└─ app/src/main/res/  манифест-ресурсы, иконка, тема
+├─ docs/          баннер и скриншоты для этой страницы
+└─ app/src/main/res/  иконка, тема, строки
 ```
 
-## Ограничения и что можно добавить дальше
+### Ограничения
 
-- **Нет встроенного ядра** — см. раздел выше; без AAR туннель не поднимается (это единственный по-настоящему крупный пробел).
-- **Трафик по приложениям** — суммарный за 30 дней через `NetworkStatsManager`, а не живой счётчик сессии; при отсутствии доступа к статистике цифры нулевые.
-- **Счётчики на главной** — дельта `TrafficStats.getTotal*Bytes()` с момента подключения, то есть общий трафик устройства, а не только туннеля.
-- **Подписки** — простой GET без автообновления, без заголовков `User-Agent` конкретного клиента; автообновление и периодическая ротация ключей не реализованы.
-- **Возможные доработки:** тёмная/светлая тема-переключатель, импорт из файла и QR, автообновление подписок, per-app счётчики онлайном, IPv6-маршрут.
+- **Нет встроенного ядра** — без `libbox.aar` туннель не поднимается (единственный по-настоящему крупный пробел).
+- Трафик по приложениям — суммарный за 30 дней через `NetworkStatsManager`, а не живой счётчик сессии.
+- Счётчики на главной — дельта `TrafficStats.getTotal*Bytes()` с момента подключения (общий трафик устройства, не только туннеля).
+- Подписки — простой GET без автообновления; ротация ключей не реализована.
+- Запуск на реальном устройстве/эмуляторе при сборке не выполнялся — проверены компиляция, подпись и метаданные APK.
+
+</details>
 
 ## Правовая заметка
 
-Приложение — обычный VPN-клиент для личного использования. Ответственность за соблюдение законодательства РФ и правил использования выбранного сервера/подписки лежит на пользователе.
+Приложение — обычный VPN-клиент для личного использования. Ответственность за соблюдение законодательства и правил использования выбранного сервера или подписки лежит на пользователе.
+
+<p align="center"><sub>Сделано с ❤️ для <b>teiker</b> · Kotlin · Jetpack Compose · Material 3</sub></p>
