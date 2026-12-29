@@ -315,80 +315,83 @@ private fun ConnectOrb(state: VpnState, onClick: () -> Unit) {
     val orbBrush = if (connected) Brush.linearGradient(listOf(AccentCyan, Success))
     else if (connecting) Brush.linearGradient(listOf(Warning, Accent))
     else Brush.linearGradient(listOf(AccentViolet, Accent))
+    val caption = when (state) {
+        VpnState.CONNECTED -> "Отключить"
+        VpnState.CONNECTING -> "Подключение…"
+        else -> "Подключить"
+    }
 
-    Box(
-        Modifier.size(300.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        // Внешнее кольцо-пульс
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier
-                .size(190.dp)
-                .graphicsLayer {
-                    scaleX = if (connected || connecting) pulse else 1f
-                    scaleY = if (connected || connecting) pulse else 1f
-                    alpha = if (connected || connecting) pulseAlpha else 0f
-                }
-                .clip(CircleShape)
-                .background(ringColor.copy(alpha = 0.35f))
-        )
-
-        // Сияние
-        Box(
-            Modifier
-                .size(250.dp)
-                .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(ringColor.copy(alpha = 0.26f), Color.Transparent)))
-        )
-
-        // Вращающееся кольцо, пока идёт подключение
-        if (connecting) {
+            Modifier.size(280.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            // Внешнее кольцо-пульс
             Box(
                 Modifier
-                    .size(206.dp)
-                    .graphicsLayer { rotationZ = spin * 360f }
+                    .size(190.dp)
+                    .graphicsLayer {
+                        scaleX = if (connected || connecting) pulse else 1f
+                        scaleY = if (connected || connecting) pulse else 1f
+                        alpha = if (connected || connecting) pulseAlpha else 0f
+                    }
                     .clip(CircleShape)
-                    .border(3.dp, Accent.copy(alpha = 0.3f), CircleShape)
+                    .background(ringColor.copy(alpha = 0.35f))
             )
-        }
 
-        // Основная круглая кнопка
-        Column(
-            Modifier
-                .size(188.dp)
-                .clip(CircleShape)
-                .background(orbBrush)
-                .clickable(onClick = onClick)
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
+            // Сияние
+            Box(
+                Modifier
+                    .size(250.dp)
+                    .clip(CircleShape)
+                    .background(Brush.radialGradient(listOf(ringColor.copy(alpha = 0.26f), Color.Transparent)))
+            )
+
+            // Вращающееся кольцо, пока идёт подключение
             if (connecting) {
-                CircularProgressIndicator(
-                    color = Color.White,
-                    strokeWidth = 5.dp,
-                    modifier = Modifier.size(40.dp)
-                )
-            } else {
-                Icon(
-                    Icons.Rounded.PowerSettingsNew,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(44.dp)
+                Box(
+                    Modifier
+                        .size(206.dp)
+                        .graphicsLayer { rotationZ = spin * 360f }
+                        .clip(CircleShape)
+                        .border(3.dp, Accent.copy(alpha = 0.3f), CircleShape)
                 )
             }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                when (state) {
-                    VpnState.CONNECTED -> "Отключить"
-                    VpnState.CONNECTING -> "Подключение…"
-                    else -> "Подключить"
-                },
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
+
+            // Круглая кнопка: только значок, строго по центру круга
+            Box(
+                Modifier
+                    .size(188.dp)
+                    .clip(CircleShape)
+                    .background(orbBrush)
+                    .clickable(onClick = onClick),
+                contentAlignment = Alignment.Center
+            ) {
+                if (connecting) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        strokeWidth = 5.dp,
+                        modifier = Modifier.size(52.dp)
+                    )
+                } else {
+                    Icon(
+                        Icons.Rounded.PowerSettingsNew,
+                        contentDescription = caption,
+                        tint = Color.White,
+                        modifier = Modifier.size(84.dp)
+                    )
+                }
+            }
         }
+
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = caption,
+            color = ringColor,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.3.sp
+        )
     }
 }
 

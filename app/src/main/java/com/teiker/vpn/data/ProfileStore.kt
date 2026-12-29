@@ -33,6 +33,12 @@ class ProfileStore private constructor(context: Context) {
     )
     val selectedPackages: StateFlow<Set<String>> = _selectedPackages
 
+    /** Приложения, которые пользователь добавил вручную на вкладке «Трафик» (в т.ч. не попавшие в общий список). */
+    private val _pinnedPackages = MutableStateFlow(
+        prefs.getStringSet(KEY_PINNED_PACKAGES, emptySet())?.toSet() ?: emptySet()
+    )
+    val pinnedPackages: StateFlow<Set<String>> = _pinnedPackages
+
     // ---------- Профили ----------
 
     /** Добавляет профили, пропуская дубликаты по исходному ключу. Возвращает только реально добавленные. */
@@ -88,6 +94,18 @@ class ProfileStore private constructor(context: Context) {
     fun clearPackages() {
         _selectedPackages.value = emptySet()
         prefs.edit().putStringSet(KEY_SELECTED_PACKAGES, emptySet()).apply()
+    }
+
+    fun pinPackage(packageName: String) {
+        val next = _pinnedPackages.value + packageName
+        _pinnedPackages.value = next
+        prefs.edit().putStringSet(KEY_PINNED_PACKAGES, next).apply()
+    }
+
+    fun unpinPackage(packageName: String) {
+        val next = _pinnedPackages.value - packageName
+        _pinnedPackages.value = next
+        prefs.edit().putStringSet(KEY_PINNED_PACKAGES, next).apply()
     }
 
     // ---------- Сериализация ----------
@@ -153,6 +171,7 @@ class ProfileStore private constructor(context: Context) {
         private const val KEY_SELECTED_PROFILE = "selected_profile"
         private const val KEY_ROUTING_MODE = "routing_mode"
         private const val KEY_SELECTED_PACKAGES = "selected_packages"
+        private const val KEY_PINNED_PACKAGES = "pinned_packages"
 
         @Volatile
         private var instance: ProfileStore? = null
