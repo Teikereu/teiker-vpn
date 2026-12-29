@@ -1,0 +1,17 @@
+# Сборка и локальные секреты
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+
+# Keystore и пароли НИКОГДА не коммитим
+*.jks
+*.keystore
+keystore-credentials.txt
+
+# Прочее
+.DS_Store
+captures/
+*.apk

@@ -1,13 +1,13 @@
 package com.teiker.vpn.traffic
 
 import android.app.AppOpsManager
+import android.app.usage.NetworkStats
+import android.app.usage.NetworkStatsManager
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.net.ConnectivityManager
-import android.net.NetworkStats
-import android.net.NetworkStatsManager
 import android.os.Build
 import android.os.Process
 

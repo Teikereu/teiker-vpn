@@ -66,7 +66,7 @@ VpnService.Builder умеет два списка приложений, и пр�
 2. Run ▶ на устройстве или эмуляторе.
 3. Для командной строки: `gradle wrapper --gradle-version 8.9`, затем `./gradlew assembleDebug` (файла `gradle-wrapper.jar` в репозитории нет — Android Studio подставит дистрибутив сама).
 
-В текущей среде (Windows без JDK и Android SDK) проект **не компилировался и не запускался** — проверка кода выполнена только чтением. Все возможные предупреждения компилятора (неиспользуемые импорты и т.п.) на работу не влияют.
+**Проверено:** release-сборка `1.0.0` собрана Gradle 8.9 + JDK 17 + Android SDK 35 (`:app:assembleRelease`, BUILD SUCCESSFUL) и подписана release-keystore. APK проверен `apksigner verify` (схема v2, подписант `CN=teiker`) и `aapt2 dump badging` (`com.teiker.vpn`, versionCode `1`, versionName `1.0.0`, minSdk 26, targetSdk 35). Готовый файл приложен к релизу `v1.0.0` и лежит в рабочей папке как `teiker-1.0.0.apk`. Запуск на реальном устройстве или эмуляторе не выполнялся — в среде сборки нет устройства.
 
 ## Разрешения
 
@@ -93,12 +93,8 @@ VpnService.Builder умеет два списка приложений, и пр�
 
 Нужны один раз сделанные шаги (keystore + secrets):
 
-1. Создайте свой keystore:
-   ```
-   keytool -genkeypair -v -keystore teiker-release.jks -alias teiker -keyalg RSA -keysize 2048 -validity 10000
-   ```
-   Все будущие APK должны быть подписаны **этим же** keystore, иначе Android не даст установить обновление поверх (подпись не совпадёт).
-2. В GitHub-репозитории: Settings → Secrets and variables → Actions → добавьте `KEYSTORE_BASE64` (base64-файл keystore), `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. Для Windows base64: `certutil -encode teiker-release.jks ks.b64` и взять содержимое между заголовками.
+1. Keystore уже создан: `keystore\teiker-release.jks` в рабочей папке проекта (рядом с `teiker-vpn`, **не** в репозитории), alias `teiker`, пароли и отпечаток — в `keystore\keystore-credentials.txt`. Храните его: все будущие APK должны быть подписаны **этим же** ключом, иначе Android не даст установить обновление поверх.
+2. Секреты репозитория `Teikereu/teiker-vpn` уже прописаны: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` (Settings → Secrets and variables → Actions).
 3. Поднимите `versionCode` и `versionName` в `app/build.gradle.kts` (versionName = тег без `v`, например `1.0.1`).
 4. Закоммитьте, поставьте тег и отправьте:
    ```
@@ -111,7 +107,7 @@ VpnService.Builder умеет два списка приложений, и пр�
 
 Вручную: можно и без CI — соберите `assembleRelease` с теми же переменными окружения (`KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) и прикрепите APK к GitHub Release с тегом `vX.Y.Z`.
 
-> Пока ни один релиз с APK не опубликован (APK ещё не собран — в среде не было JDK/Android SDK). Первый релиз `v1.0.0` нужно выпустить по шагам выше; после этого обновления заработают. HTML-страница релиза и ссылка `releases/latest` существуют только после публикации хотя бы одного релиза.
+> Релиз `v1.0.0` уже опубликован с APK `teiker-1.0.0.apk`, поэтому проверка обновлений работает «вживую»: установленное приложение 1.0.0 считает себя актуальным, а после публикации релиза с тегом выше (например `v1.0.1`) покажет окно обновления. Вручную релиз можно собрать и выложить так: `assembleRelease` с переменными окружения `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` (keystore — тот же, `keystore\teiker-release.jks`), затем `gh release create v1.0.1 app-release.apk --title "teiker 1.0.1" --notes "Что нового"`.
 
 ## Структура проекта
 
