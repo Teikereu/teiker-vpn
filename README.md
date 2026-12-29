@@ -54,7 +54,7 @@
 
 ## Установка
 
-1. Откройте [раздел Releases](https://github.com/Teikereu/teiker-vpn/releases/latest) и скачайте последний APK (`teiker-1.0.5.apk` или новее, ~88 МБ).
+1. Откройте [раздел Releases](https://github.com/Teikereu/teiker-vpn/releases/latest) и скачайте последний APK (`teiker-1.0.6.apk` или новее, ~88 МБ).
 2. Разрешите установку из неизвестных источников и установите APK.
 3. Откройте вкладку **«Ключи»**, вставьте ключ (или ссылку на подписку) и нажмите **«Добавить»**.
 4. Перейдите на **«Главную»** и нажмите большую кнопку подключения.
@@ -75,13 +75,13 @@
 ## Обновления через GitHub Releases
 
 1. Приложение запрашивает `https://api.github.com/repos/Teikereu/teiker-vpn/releases/latest` при запуске (не чаще раза в 6 часов) и по кнопке «Проверить обновления · vX.Y.Z» на главной.
-2. Сравнивает тег релиза (`v1.0.5`) с установленной версией и показывает окно с названием и заметками релиза.
+2. Сравнивает тег релиза (`v1.0.6`) с установленной версией и показывает окно с названием и заметками релиза.
 3. По «Обновить» скачивает APK-ассет с прогресс-баром и запускает системную установку через `PackageInstaller` (при необходимости предлагает разрешить «Установка неизвестных приложений» и продолжает после возврата).
 
 **Как выпустить обновление:** поднимите `versionCode` и `versionName` в [`app/build.gradle.kts`](app/build.gradle.kts), закоммитьте, поставьте тег `v1.0.1` и отправьте — или соберите `assembleRelease` вручную и прикрепите APK к релизу:
 
 ```bash
-gh release create v1.0.5 app-release.apk --title "teiker 1.0.5" --notes "Что нового"
+gh release create v1.0.6 app-release.apk --title "teiker 1.0.6" --notes "Что нового"
 ```
 
 Все APK должны быть подписаны одним и тем же ключом (иначе Android откажется ставить обновление поверх). Секреты CI (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) уже добавлены в репозиторий; workflow — `.github/workflows/release.yml`.
@@ -105,7 +105,7 @@ gradle wrapper --gradle-version 8.9
 ./gradlew :app:assembleRelease
 ```
 
-**Проверено:** release-сборка `1.0.5` собрана Gradle 8.9 + JDK 17 + Android SDK 35 (`BUILD SUCCESSFUL`) и подписана release-keystore; APK проверен `apksigner verify` (схема v2, подписант `CN=teiker`) и `aapt2 dump badging` (`com.teiker.vpn`, versionCode `6`, versionName `1.0.5`, native-code `arm64-v8a`, размер ~88,5 МБ). Готовый файл приложен к релизу `v1.0.5`.
+**Проверено:** release-сборка `1.0.6` собрана Gradle 8.9 + JDK 17 + Android SDK 35 (`BUILD SUCCESSFUL`) и подписана release-keystore; APK проверен `apksigner verify` (схема v2, подписант `CN=teiker`) и `aapt2 dump badging` (`com.teiker.vpn`, versionCode `7`, versionName `1.0.6`, native-code `arm64-v8a`, размер ~88,5 МБ). Готовый файл приложен к релизу `v1.0.6`.
 
 ### Ядро туннеля
 
@@ -114,7 +114,7 @@ gradle wrapper --gradle-version 8.9
 Как устроено:
 
 - [`vpn/TunnelEngine.kt`](app/src/main/java/com/teiker/vpn/vpn/TunnelEngine.kt) — интерфейс `TunnelEngine` и выбор реализации;
-- [`vpn/SingBoxEngine.kt`](app/src/main/java/com/teiker/vpn/vpn/SingBoxEngine.kt) — запуск ядра: `Libbox.setup(SetupOptions)` → `Libbox.newCommandServer(handler, platform)` → `start()` → `startOrReloadService(json, OverrideOptions())`; реализация `PlatformInterface`: `openTun` создаёт TUN через сервис, `autoDetectInterfaceControl` вызывает `protect(fd)`, `startDefaultInterfaceMonitor` слушает `ConnectivityManager`;
+- [`vpn/SingBoxEngine.kt`](app/src/main/java/com/teiker/vpn/vpn/SingBoxEngine.kt) — запуск ядра: `Libbox.setup(SetupOptions)` → `Libbox.newCommandServer(handler, platform)` → `start()` → `startOrReloadService(json, OverrideOptions())`; реализация `PlatformInterface`: `openTun` создаёт TUN через сервис, `autoDetectInterfaceControl` вызывает `protect(fd)`, `getInterfaces` отдаёт ядру список интерфейсов из `ConnectivityManager`, `startDefaultInterfaceMonitor` слушает сеть по умолчанию;
 - [`vpn/SingBoxConfig.kt`](app/src/main/java/com/teiker/vpn/vpn/SingBoxConfig.kt) — JSON-конфиг sing-box 1.14 под ключ: TUN-инбаунд, DNS (`udp 1.1.1.1` через proxy + `local`), VLESS/REALITY, VMess, Trojan, Shadowsocks, WS/gRPC/HTTP-транспорт, правила `sniff` → `hijack-dns` → `ip_is_private → direct`;
 - [`vpn/TeikerVpnService.kt`](app/src/main/java/com/teiker/vpn/vpn/TeikerVpnService.kt) — `createTun(TunOptions)`: собирает `VpnService.Builder` (адреса, маршруты, DNS, `addAllowedApplication`/`addDisallowedApplication` для раздельного трафика), вызывает `establish()` и отдаёт файловый дескриптор TUN ядру.
 
@@ -139,7 +139,7 @@ teiker-vpn/
 ├─ app/src/main/java/com/teiker/vpn/
 │  ├─ MainActivity.kt, TeikerApp.kt
 │  ├─ data/       Models, KeyParser, ProfileStore, SubscriptionFetcher, SubscriptionParser, PingManager
-│  ├─ vpn/        TeikerVpnService, VpnController, TunnelEngine, SingBoxEngine, SingBoxConfig
+│  ├─ vpn/        TeikerVpnService, VpnController, TunnelEngine, SingBoxEngine, SingBoxConfig, LocalResolver
 │  ├─ traffic/    AppTrafficRepository (список приложений + трафик по uid)
 │  ├─ update/     UpdateConfig, UpdateInfo, UpdateChecker, UpdateManager, ApkInstaller, InstallResultReceiver
 │  └─ ui/         AppShell, HomeScreen, KeysScreen, SplitTunnelScreen, UpdateDialog, Format, theme/
@@ -150,7 +150,7 @@ teiker-vpn/
 
 ### Если что-то не работает
 
-- **«Подключено», но трафик не идёт** — исправлено в 1.0.5: в манифесте не было разрешения `ACCESS_NETWORK_STATE`, из-за чего `ConnectivityManager` бросал `SecurityException`, sing-box не узнавал интерфейс сети по умолчанию и не мог привязать исходящие сокеты. Теперь разрешение добавлено, интерфейс сообщается ядру сразу при старте монитора; DNS переведён на DoH через прокси, TUN — stack `mixed` с IPv6.
+- **«Подключено», но трафик не идёт** — исправлено в 1.0.6: `PlatformInterface.getInterfaces()` возвращал `null`, и ядро (у него `UsePlatformNetworkInterfaces = true`) не получало **ни одного** сетевого интерфейса. Монитор сети не мог найти интерфейс по индексу (`ByIndex`) и не выставлял default interface — `auto_detect_interface` оставался без привязки, и исходящие соединения к прокси не поднимались. Теперь `getInterfaces()` отдаёт реальные интерфейсы из `ConnectivityManager` (имя, индекс, MTU, адреса с префиксами, DNS, шлюзы, флаги, тип, metered), а `localDNSTransport()` возвращает системный резолвер Android (`LocalResolver`: `DnsResolver.rawQuery/query` на Android 10+, `Network.getAllByName` на 8–9) — без него DNS-сервер типа `local` не мог резолвить домен VPN-сервера. Дополнительно в 1.0.5: добавлено разрешение `ACCESS_NETWORK_STATE`, интерфейс сообщается ядру сразу при старте монитора, DNS переведён на DoH через прокси, TUN — stack `mixed` с IPv6.
 - **Подписка вернула «App not supported»** — панели вроде Remnawave проверяют устройство по HWID-заголовкам (`x-hwid`, `x-device-os`, `x-device-type`, `x-device-model`, `x-ver-os`). Начиная с 1.0.2 приложение отправляет их автоматически (постоянный HWID хранится в SharedPreferences) и разбирает ответ Xray JSON — серверы с названиями стран и городов появляются в списке «Ключи».
 - **«Достигнут лимит устройств» / «Удалите старое устройство в боте»** — в подписке включён лимит устройств HWID. Удалите старое устройство в боте сервиса и нажмите «Добавить» ещё раз; приложение зарегистрируется как новое устройство.
 - **«Прошлый запуск завершился ошибкой»** — на главной появляется карточка со стеком последнего падения (файл `files/last_crash.txt`); текст можно скопировать и прислать разработчику.

@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.VpnService
+import android.system.OsConstants
 import android.util.Log
 import com.teiker.vpn.BuildConfig
 import com.teiker.vpn.data.VpnProfile
@@ -17,6 +18,7 @@ import io.nekohasekai.libbox.InterfaceUpdateListener
 import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.libbox.LocalDNSTransport
 import io.nekohasekai.libbox.NeighborUpdateListener
+import io.nekohasekai.libbox.NetworkInterface as LibboxNetworkInterface
 import io.nekohasekai.libbox.NetworkInterfaceIterator
 import io.nekohasekai.libbox.Notification
 import io.nekohasekai.libbox.OverrideOptions
@@ -29,6 +31,8 @@ import io.nekohasekai.libbox.SystemProxyStatus
 import io.nekohasekai.libbox.TunOptions
 import io.nekohasekai.libbox.WIFIState
 import java.io.File
+import java.net.Inet6Address
+import java.net.InterfaceAddress
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -56,6 +60,12 @@ object SingBoxEngine : TunnelEngine {
         private set
 
     override fun isAvailable(): Boolean = true
+
+    /** ConnectivityManager приложения (нужен платформенному резолверу DNS и списку интерфейсов). */
+    internal fun connectivity(): ConnectivityManager? {
+        val svc = service ?: return null
+        return svc.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    }
 
     override fun start(
         service: VpnService,
@@ -155,10 +165,7 @@ object SingBoxEngine : TunnelEngine {
         private var monitorCallback: ConnectivityManager.NetworkCallback? = null
         private var currentListener: InterfaceUpdateListener? = null
 
-        private fun cm(): ConnectivityManager? {
-            val svc = SingBoxEngine.service ?: return null
-            return svc.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        }
+        private fun cm(): ConnectivityManager? = SingBoxEngine.connectivity()
 
         override fun openTun(options: TunOptions): Int {
             val svc = SingBoxEngine.service ?: throw IllegalStateException("VPN-сервис не запущен")
@@ -244,9 +251,74 @@ object SingBoxEngine : TunnelEngine {
             }
         }
 
-        override fun getInterfaces(): NetworkInterfaceIterator? = null
+        /**
+         * ВАЖНО: ядро спрашивает список интерфейсов именно здесь (UsePlatformNetworkInterfaces = true).
+         * Раньше метод возвращал null — ядро видело 0 интерфейсов, монитор не мог найти
+         * интерфейс по индексу (ByIndex) и не выставлял default interface. В итоге
+         * auto_detect_interface не мог привязать исходящие сокеты, и трафик не шёл.
+         */
+        override fun getInterfaces(): NetworkInterfaceIterator {
+            val result = ArrayList<LibboxNetworkInterface>()
+            try {
+                val manager = cm()
+                if (manager != null) {
+                    val javaInterfaces = java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+                    for (network in manager.allNetworks) {
+                        try {
+                            val lp = manager.getLinkProperties(network) ?: continue
+                            val caps = manager.getNetworkCapabilities(network) ?: continue
+                            val name = lp.interfaceName ?: continue
+                            val nif = javaInterfaces.firstOrNull { it.name == name } ?: continue
+
+                            val dns = lp.dnsServers.mapNotNull { it.hostAddress }
+                            val gateways = lp.routes
+                                .filter { it.destination.prefixLength == 0 }
+                                .mapNotNull { it.gateway }
+                                .filterNot { it.isAnyLocalAddress }
+                                .mapNotNull { it.hostAddress }
+                            val type = when {
+                                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> Libbox.InterfaceTypeWIFI
+                                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> Libbox.InterfaceTypeCellular
+                                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> Libbox.InterfaceTypeEthernet
+                                else -> Libbox.InterfaceTypeOther
+                            }
+                            var flags = 0
+                            if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                                flags = OsConstants.IFF_UP or OsConstants.IFF_RUNNING
+                            }
+                            if (nif.isLoopback) flags = flags or OsConstants.IFF_LOOPBACK
+                            if (nif.isPointToPoint) flags = flags or OsConstants.IFF_POINTOPOINT
+                            if (nif.supportsMulticast()) flags = flags or OsConstants.IFF_MULTICAST
+                            var mtu = 1500
+                            try {
+                                mtu = nif.mtu
+                            } catch (_: Throwable) {
+                            }
+                            val addresses = nif.interfaceAddresses.mapNotNull { it.toPrefixString() }
+
+                            val ni = LibboxNetworkInterface()
+                            ni.setIndex(nif.index)
+                            ni.setMTU(mtu)
+                            ni.setName(name)
+                            ni.setAddresses(StringIteratorImpl(addresses))
+                            ni.setFlags(flags)
+                            ni.setType(type)
+                            ni.setDNSServer(StringIteratorImpl(dns))
+                            ni.setGateway(StringIteratorImpl(gateways))
+                            ni.setMetered(!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
+                            result.add(ni)
+                        } catch (t: Throwable) {
+                            Log.w(TAG, "skip interface", t)
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "getInterfaces failed", t)
+            }
+            return NetworkInterfaceIteratorImpl(result)
+        }
         override fun includeAllNetworks(): Boolean = false
-        override fun localDNSTransport(): LocalDNSTransport? = null
+        override fun localDNSTransport(): LocalDNSTransport = LocalResolver
         override fun lookupSFTPServer(): String? = null
         override fun lookupUser(username: String): PlatformUser? = null
         override fun readSystemSSHHostKey(): String? = null
@@ -284,3 +356,32 @@ object SingBoxEngine : TunnelEngine {
         }
     }
 }
+
+/** Реализация StringIterator из libbox для передачи списков строк в ядро. */
+private class StringIteratorImpl(values: List<String>) : StringIterator {
+    private val items = values.toList()
+    private var pos = 0
+
+    override fun hasNext(): Boolean = pos < items.size
+    override fun len(): Int = items.size - pos
+    override fun next(): String = if (pos < items.size) items[pos++] else ""
+}
+
+/** Реализация NetworkInterfaceIterator из libbox: ядро забирает через неё список интерфейсов. */
+private class NetworkInterfaceIteratorImpl(values: List<LibboxNetworkInterface>) : NetworkInterfaceIterator {
+    private val items = values.toList()
+    private var pos = 0
+
+    override fun hasNext(): Boolean = pos < items.size
+    override fun next(): LibboxNetworkInterface = items[pos++]
+}
+
+/** "адрес/префикс" в формате, который понимает netip.MustParsePrefix в ядре. */
+private fun InterfaceAddress.toPrefixString(): String? = runCatching {
+    val addr = address ?: return null
+    if (addr is Inet6Address) {
+        "${Inet6Address.getByAddress(addr.address).hostAddress}/$networkPrefixLength"
+    } else {
+        "${addr.hostAddress}/$networkPrefixLength"
+    }
+}.getOrNull()
