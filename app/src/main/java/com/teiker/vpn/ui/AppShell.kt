@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
@@ -64,7 +65,8 @@ fun AppShell() {
 
     AuroraBackground {
         Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            // Контент начинается ниже системного статус-бара (edge-to-edge окно).
+            Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) {
                 when (tab) {
                     Tab.Home -> HomeScreen(onOpenKeys = { tab = Tab.Keys })
                     Tab.Keys -> KeysScreen()

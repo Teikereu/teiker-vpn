@@ -398,7 +398,12 @@ private fun ConnectHero(state: VpnState, elapsed: Long, onClick: () -> Unit) {
         else -> IdleGradient
     }
 
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    // fillMaxWidth — иначе колонка сжимается по ширине орба (292dp) и встаёт к левому краю
+    // родительской колонки: кнопка оказывалась смещена левее центра экрана.
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Box(Modifier.size(292.dp), contentAlignment = Alignment.Center) {
             // Мягкое свечение
             Box(
