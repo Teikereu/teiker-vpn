@@ -20,7 +20,7 @@ class InstallResultReceiver : BroadcastReceiver() {
                     UpdateManager.onInstallFailed("система не передала окно подтверждения")
                 }
             }
-            PackageInstaller.STATUS_SUCCESS -> UpdateManager.onInstalled()
+            PackageInstaller.STATUS_SUCCESS -> UpdateManager.onInstalled(context)
             else -> {
                 val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                 UpdateManager.onInstallFailed(message ?: "код $status")

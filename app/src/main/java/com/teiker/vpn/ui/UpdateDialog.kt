@@ -1,6 +1,7 @@
 package com.teiker.vpn.ui
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -100,7 +102,7 @@ fun UpdateDialogs() {
         is UpdateState.Installing -> InstallingDialog()
         is UpdateState.UpToDate -> if (s.manual) UpToDateDialog { UpdateManager.dismiss() }
         is UpdateState.Error -> ErrorDialog(s.message, context)
-        is UpdateState.Installed -> InstalledDialog { UpdateManager.dismiss() }
+        is UpdateState.Installed -> InstalledDialog(context) { UpdateManager.dismiss() }
         UpdateState.Idle, UpdateState.Checking -> Unit
     }
 }
@@ -584,22 +586,43 @@ private fun ErrorDialog(message: String, context: Context) {
 }
 
 @Composable
-private fun InstalledDialog(onDismiss: () -> Unit) {
+private fun InstalledDialog(context: Context, onDismiss: () -> Unit) {
     TeikerDialog(onDismissRequest = onDismiss) {
         DialogHeader(kicker = "Готово", title = "Обновление установлено")
         Spacer(Modifier.height(14.dp))
         Text(
-            "Откройте приложение заново, чтобы использовать новую версию.",
+            "Чтобы открыть новую версию, перезапустите приложение — оно закроется и откроется заново с обновлённым TeikerVPN.",
             color = TextSecondary,
             fontSize = 13.sp,
             lineHeight = 19.sp
         )
         Spacer(Modifier.height(18.dp))
-        GradientButton(
-            text = "Открыть заново",
-            onClick = onDismiss,
-            modifier = Modifier.fillMaxWidth(),
-            height = 54.dp
-        )
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            GhostButton("Позже", onDismiss, Modifier.width(102.dp))
+            GradientButton(
+                text = "Перезапустить",
+                onClick = { restartApp(context) },
+                icon = Icons.Rounded.Refresh,
+                modifier = Modifier.weight(1f),
+                height = 54.dp
+            )
+        }
     }
+}
+
+/** Настоящий перезапуск: открываем главный экран заново и завершаем старый процесс. */
+private fun restartApp(context: Context) {
+    val app = context.applicationContext
+    val launch = app.packageManager.getLaunchIntentForPackage(app.packageName)?.apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+    }
+    if (launch != null) {
+        runCatching { app.startActivity(launch) }
+    }
+    android.os.Process.killProcess(android.os.Process.myPid())
+    Runtime.getRuntime().exit(0)
 }

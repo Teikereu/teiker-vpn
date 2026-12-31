@@ -148,8 +148,20 @@ object UpdateManager {
         }
     }
 
-    internal fun onInstalled() {
-        _state.value = UpdateState.Installed
+    internal fun onInstalled(context: Context) {
+        val app = context.applicationContext
+        // После установки обновления система сама перезапускает процесс приложения, чтобы
+        // доставить этот broadcast (и потом пользователь открывает уже новую версию).
+        // Если процесс уже работает на новой версии — окно «Перезапустите» не нужно вовсе.
+        val installedVersion = runCatching {
+            app.packageManager.getPackageInfo(app.packageName, 0).versionName
+        }.getOrNull() ?: BuildConfig.VERSION_NAME
+        _state.value = if (installedVersion == BuildConfig.VERSION_NAME) {
+            UpdateState.Idle
+        } else {
+            // Старый процесс всё ещё жив с прежней версией — предложим реальный перезапуск.
+            UpdateState.Installed
+        }
     }
 
     internal fun onInstallFailed(message: String) {
