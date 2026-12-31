@@ -1,0 +1,59 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+
+    <!-- Логотип TeikerVPN в интерфейсе (тот же знак, что в иконке приложения) -->
+    <path
+        android:pathData="M26.49,12.27 A12,12 0 1,1 21.51,12.27"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.4"
+        android:fillColor="@android:color/transparent">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="10"
+                android:startY="12"
+                android:endX="38"
+                android:endY="37">
+                <item android:offset="0" android:color="#FF22D3EE" />
+                <item android:offset="0.5" android:color="#FF5B8CFF" />
+                <item android:offset="1" android:color="#FF8B5CFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M20.18,18.22 h7.64 a1.64,1.64 0 0 1 0,3.28 h-7.64 a1.64,1.64 0 0 1 0,-3.28 z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="18"
+                android:startY="18"
+                android:endX="34"
+                android:endY="22">
+                <item android:offset="0" android:color="#FFB4F8FF" />
+                <item android:offset="0.5" android:color="#FF5B8CFF" />
+                <item android:offset="1" android:color="#FF8B5CFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M21.96,21.51 h4.08 v5.16 l-2.04,3.2 -2.04,-3.2 z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="22"
+                android:startY="21"
+                android:endX="28"
+                android:endY="30">
+                <item android:offset="0" android:color="#FF5B8CFF" />
+                <item android:offset="1" android:color="#FF8B5CFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M24,10.22 m-1.33,0 a1.33,1.33 0 1,0 2.66,0 a1.33,1.33 0 1,0 -2.66,0"
+        android:fillColor="#FF22D3EE" />
+</vector>

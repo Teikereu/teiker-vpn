@@ -1,26 +1,25 @@
 package com.teiker.vpn.ui
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,9 +38,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.teiker.vpn.ui.theme.Bg
-import com.teiker.vpn.ui.theme.BgElevated
 import com.teiker.vpn.ui.theme.Accent
+import com.teiker.vpn.ui.theme.AccentCyan
+import com.teiker.vpn.ui.theme.AccentViolet
+import com.teiker.vpn.ui.theme.BgElevated
+import com.teiker.vpn.ui.theme.CardBg
+import com.teiker.vpn.ui.theme.TextMuted
+import com.teiker.vpn.ui.theme.TextPrimary
 import com.teiker.vpn.ui.theme.TextSecondary
 import com.teiker.vpn.update.UpdateManager
 
@@ -59,22 +62,16 @@ fun AppShell() {
     // Тихая проверка обновлений на GitHub при запуске (не чаще раза в 6 часов).
     LaunchedEffect(Unit) { UpdateManager.checkIfDue(context) }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Bg, Color(0xFF0A1222), Bg)))
-    ) {
-        Scaffold(
-            containerColor = Color.Transparent,
-            bottomBar = { TeikerBottomBar(tab) { tab = it } }
-        ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
+    AuroraBackground {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (tab) {
                     Tab.Home -> HomeScreen(onOpenKeys = { tab = Tab.Keys })
                     Tab.Keys -> KeysScreen()
                     Tab.Traffic -> SplitTunnelScreen()
                 }
             }
+            TeikerBottomBar(tab) { tab = it }
         }
 
         // Диалоги обновлений поверх любого экрана.
@@ -84,46 +81,66 @@ fun AppShell() {
 
 @Composable
 private fun TeikerBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
-    Surface(
-        color = BgElevated.copy(alpha = 0.94f),
-        modifier = Modifier.fillMaxWidth()
+    val shape = RoundedCornerShape(28.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .clip(shape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(CardBg.copy(alpha = 0.96f), BgElevated.copy(alpha = 0.98f))
+                    )
+                )
+                .border(
+                    1.dp,
+                    Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.03f))
+                    ),
+                    shape
+                )
+                .padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Tab.entries.forEach { t ->
                 val selected = t == current
-                val bg by animateColorAsState(
-                    targetValue = if (selected) Accent.copy(alpha = 0.18f) else Color.Transparent,
-                    label = "tabBg"
-                )
-                val iconColor = if (selected) Accent else TextSecondary
-                val textColor = if (selected) Accent else TextSecondary
-
-                Row(
+                Box(
                     Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(bg)
-                        .clickable { onSelect(t) }
-                        .padding(vertical = 10.dp, horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                        .height(58.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .then(
+                            if (selected) Modifier.background(
+                                Brush.horizontalGradient(
+                                    listOf(Accent.copy(alpha = 0.34f), AccentViolet.copy(alpha = 0.22f))
+                                )
+                            ) else Modifier
+                        )
+                        .clickable { onSelect(t) },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(t.icon, contentDescription = t.title, tint = iconColor, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        t.title,
-                        color = textColor,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            t.icon,
+                            contentDescription = t.title,
+                            tint = if (selected) AccentCyan else TextMuted,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            t.title,
+                            color = if (selected) TextPrimary else TextSecondary,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

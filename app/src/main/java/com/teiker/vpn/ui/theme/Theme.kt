@@ -19,7 +19,10 @@ private val TeikerColors = darkColorScheme(
     onSurface = TextPrimary,
     surfaceVariant = CardBg,
     onSurfaceVariant = TextSecondary,
+    surfaceContainer = CardBg,
+    surfaceContainerHigh = CardBgHigh,
     outline = StrokeColor,
+    outlineVariant = StrokeSoft,
     error = Danger,
     onError = Color(0xFF2A0D0D)
 )

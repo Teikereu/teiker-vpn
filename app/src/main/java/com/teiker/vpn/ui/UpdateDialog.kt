@@ -88,7 +88,7 @@ private fun UpdateAvailableDialog(s: UpdateState.Available, context: Context) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "teiker ${s.info.version}",
+                    "TeikerVPN ${s.info.version}",
                     color = TextPrimary,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -182,7 +182,7 @@ private fun UpdatePermissionDialog(context: Context) {
         },
         text = {
             Text(
-                "Android требует разрешить teiker установку обновлений: «Установка неизвестных приложений». Нажмите «Разрешить», включите переключатель и вернитесь в приложение — установка продолжится сама.",
+                "Android требует разрешить TeikerVPN установку обновлений: «Установка неизвестных приложений». Нажмите «Разрешить», включите переключатель и вернитесь в приложение — установка продолжится сама.",
                 color = TextSecondary,
                 fontSize = 13.sp,
                 lineHeight = 18.sp

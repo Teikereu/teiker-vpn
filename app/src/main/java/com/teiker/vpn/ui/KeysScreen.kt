@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -26,17 +27,12 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,8 +44,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,10 +61,14 @@ import com.teiker.vpn.data.SubscriptionParser
 import com.teiker.vpn.data.VpnProfile
 import com.teiker.vpn.ui.theme.Accent
 import com.teiker.vpn.ui.theme.AccentCyan
+import com.teiker.vpn.ui.theme.AccentViolet
+import com.teiker.vpn.ui.theme.BrandGradient
 import com.teiker.vpn.ui.theme.CardBg
 import com.teiker.vpn.ui.theme.Danger
 import com.teiker.vpn.ui.theme.StrokeColor
+import com.teiker.vpn.ui.theme.StrokeSoft
 import com.teiker.vpn.ui.theme.Success
+import com.teiker.vpn.ui.theme.TextMuted
 import com.teiker.vpn.ui.theme.TextPrimary
 import com.teiker.vpn.ui.theme.TextSecondary
 import com.teiker.vpn.ui.theme.Warning
@@ -199,109 +201,135 @@ fun KeysScreen() {
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Заголовок
         item {
-            Column {
-                Text(
-                    "Ключи",
-                    color = TextPrimary,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Вставьте ключ vless://, vmess://, trojan://, ss:// или https-ссылку на подписку — разберём его сами.",
-                    color = TextSecondary,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Ключи",
+                        color = TextPrimary,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.6).sp
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "Вставьте ключ или ссылку на подписку — всё настроим сами.",
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
+                }
+                if (profiles.isNotEmpty()) {
+                    Spacer(Modifier.width(10.dp))
+                    Pill("${profiles.size} ключей", AccentCyan)
+                }
+            }
+        }
+
+        // Поле ввода ключа / ссылки
+        item {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+            ) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3,
+                    maxLines = 6,
+                    textStyle = TextStyle(
+                        color = TextPrimary,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    ),
+                    placeholder = {
+                        Text("vless://uuid@host:443?…  или  https://…/sub", color = TextMuted, fontSize = 13.sp)
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
+                        disabledBorderColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        cursorColor = AccentCyan,
+                        focusedPlaceholderColor = TextMuted,
+                        unfocusedPlaceholderColor = TextMuted
+                    )
                 )
             }
         }
 
-        item {
-            Spacer(Modifier.height(4.dp))
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 3,
-                maxLines = 6,
-                textStyle = androidx.compose.ui.text.TextStyle(
-                    color = TextPrimary,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
-                ),
-                placeholder = {
-                    Text("vless://uuid@host:443?…  или  https://…/sub", color = TextSecondary, fontSize = 13.sp)
-                },
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Accent,
-                    unfocusedBorderColor = StrokeColor,
-                    focusedContainerColor = CardBg,
-                    unfocusedContainerColor = CardBg,
-                    cursorColor = Accent,
-                    focusedPlaceholderColor = TextSecondary,
-                    unfocusedPlaceholderColor = TextSecondary
-                )
-            )
-        }
-
+        // Кнопки добавления
         item {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
+                GradientButton(
+                    text = if (busy) "Загрузка…" else "Добавить",
                     onClick = { importText(input) },
                     enabled = !busy,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Accent,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (busy) "Загрузка…" else "Добавить", fontWeight = FontWeight.SemiBold)
-                }
+                    icon = Icons.Rounded.Add,
+                    modifier = Modifier.weight(1.35f)
+                )
 
-                OutlinedButton(
-                    onClick = {
-                        val clip = readClipboard(context)
-                        if (clip.isNullOrBlank()) report("Буфер обмена пуст", true)
-                        else importText(clip)
-                    },
-                    enabled = !busy,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
+                val shape = RoundedCornerShape(18.dp)
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(54.dp)
+                        .clip(shape)
+                        .background(CardBg.copy(alpha = 0.7f))
+                        .border(1.dp, StrokeSoft, shape)
+                        .clickable(enabled = !busy) {
+                            val clip = readClipboard(context)
+                            if (clip.isNullOrBlank()) report("Буфер обмена пуст", true)
+                            else importText(clip)
+                        },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        Icons.Rounded.ContentPaste,
-                        contentDescription = null,
-                        tint = AccentCyan,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Из буфера", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.ContentPaste,
+                            contentDescription = null,
+                            tint = AccentCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text("Из буфера", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    }
                 }
             }
         }
 
         if (!subUrl.isNullOrBlank()) {
             item {
-                TextButton(onClick = { refreshSubscription() }, enabled = !busy) {
-                    Icon(
-                        Icons.Rounded.Refresh,
-                        contentDescription = null,
-                        tint = Accent,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text("Обновить подписку", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    val shape = RoundedCornerShape(50)
+                    Row(
+                        Modifier
+                            .clip(shape)
+                            .background(Accent.copy(alpha = 0.10f))
+                            .border(1.dp, Accent.copy(alpha = 0.30f), shape)
+                            .clickable(enabled = !busy) { refreshSubscription() }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, tint = AccentCyan, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Обновить подписку", color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -321,7 +349,7 @@ fun KeysScreen() {
         // Объявление от панели подписки (заголовок Announce)
         if (!announce.isNullOrBlank()) {
             item {
-                val shape = RoundedCornerShape(16.dp)
+                val shape = RoundedCornerShape(20.dp)
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -342,27 +370,25 @@ fun KeysScreen() {
 
         item {
             Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp),
+                Modifier.fillMaxWidth().padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    "СОХРАНЁННЫЕ КЛЮЧИ · ${profiles.size}",
-                    color = TextSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.sp
-                )
+                SectionLabel("Сохранённые ключи · ${profiles.size}")
                 if (profiles.isNotEmpty()) {
-                    TextButton(onClick = { PingManager.pingAll(profiles) }) {
-                        Icon(
-                            Icons.Rounded.Speed,
-                            contentDescription = null,
-                            tint = Accent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("Проверить пинг", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    val shape = RoundedCornerShape(50)
+                    Row(
+                        Modifier
+                            .clip(shape)
+                            .background(AccentCyan.copy(alpha = 0.10f))
+                            .border(1.dp, AccentCyan.copy(alpha = 0.28f), shape)
+                            .clickable { PingManager.pingAll(profiles) }
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Speed, contentDescription = null, tint = AccentCyan, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Проверить пинг", color = AccentCyan, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -370,21 +396,27 @@ fun KeysScreen() {
 
         if (profiles.isEmpty()) {
             item {
-                val shape = RoundedCornerShape(16.dp)
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(shape)
-                        .background(CardBg)
-                        .border(1.dp, StrokeColor, shape)
-                        .padding(20.dp)
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp)
                 ) {
-                    Text(
-                        "Пока пусто. Добавьте первый ключ или подписку — серверы появятся здесь списком с названиями стран и городов.",
-                        color = TextSecondary,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp
-                    )
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        IconBadge(Icons.Rounded.VpnKey, AccentCyan, size = 56.dp)
+                        Spacer(Modifier.height(12.dp))
+                        Text("Пока пусто", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Добавьте первый ключ или подписку — серверы появятся здесь списком с названиями стран и городов.",
+                            color = TextSecondary,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
                 }
             }
         } else {
@@ -414,51 +446,68 @@ private fun ProfileRow(
     onSelect: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(CardBg)
-            .border(1.dp, if (selected) Accent.copy(alpha = 0.7f) else StrokeColor, shape)
-            .padding(start = 6.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        onClick = onSelect,
+        highlighted = selected,
+        contentPadding = PaddingValues(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)
     ) {
-        RadioButton(
-            selected = selected,
-            onClick = onSelect,
-            colors = RadioButtonDefaults.colors(
-                selectedColor = Accent,
-                unselectedColor = TextSecondary
-            )
-        )
-        Column(Modifier.weight(1f).padding(vertical = 2.dp)) {
-            Text(
-                profile.name,
-                color = TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "${profile.protocol.title} · ${profile.endpoint} · ${profile.transport}/${profile.security}",
-                color = TextSecondary,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(Modifier.width(6.dp))
-        PingBadge(ping, onPing)
-        IconButton(onClick = onDelete) {
-            Icon(
-                Icons.Rounded.DeleteOutline,
-                contentDescription = "Удалить ключ",
-                tint = TextSecondary,
-                modifier = Modifier.size(20.dp)
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // Маркер выбора
+            Box(
+                Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .border(2.dp, if (selected) AccentCyan else StrokeSoft, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selected) {
+                    Box(
+                        Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(BrandGradient))
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    profile.name,
+                    color = TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "${profile.protocol.title} · ${profile.endpoint}",
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "${profile.transport}/${profile.security}",
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            PingBadge(ping, onPing)
+            IconButton(onClick = onDelete) {
+                Icon(
+                    Icons.Rounded.DeleteOutline,
+                    contentDescription = "Удалить ключ",
+                    tint = TextMuted,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }
@@ -471,7 +520,7 @@ private fun PingBadge(ping: PingState?, onClick: () -> Unit) {
     when (ping) {
         null -> {
             label = "пинг"
-            tint = TextSecondary
+            tint = TextMuted
         }
         is PingState.Testing -> {
             label = "…"
@@ -490,12 +539,14 @@ private fun PingBadge(ping: PingState?, onClick: () -> Unit) {
             tint = Danger
         }
     }
+    val shape = RoundedCornerShape(10.dp)
     Box(
         Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(shape)
             .background(tint.copy(alpha = 0.14f))
+            .border(1.dp, tint.copy(alpha = 0.30f), shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = 8.dp, vertical = 5.dp)
     ) {
         Text(label, color = tint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }

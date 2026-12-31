@@ -12,23 +12,27 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,16 +41,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -58,8 +60,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -75,12 +81,17 @@ import com.teiker.vpn.data.ProfileStore
 import com.teiker.vpn.ui.theme.Accent
 import com.teiker.vpn.ui.theme.AccentCyan
 import com.teiker.vpn.ui.theme.AccentViolet
-import com.teiker.vpn.ui.theme.CardBg
+import com.teiker.vpn.ui.theme.BrandGradient
 import com.teiker.vpn.ui.theme.Danger
+import com.teiker.vpn.ui.theme.Emerald
+import com.teiker.vpn.ui.theme.IdleGradient
+import com.teiker.vpn.ui.theme.OnlineGradient
 import com.teiker.vpn.ui.theme.StrokeColor
 import com.teiker.vpn.ui.theme.Success
+import com.teiker.vpn.ui.theme.TextMuted
 import com.teiker.vpn.ui.theme.TextPrimary
 import com.teiker.vpn.ui.theme.TextSecondary
+import com.teiker.vpn.ui.theme.WarmGradient
 import com.teiker.vpn.ui.theme.Warning
 import com.teiker.vpn.update.UpdateManager
 import com.teiker.vpn.vpn.EngineLog
@@ -177,104 +188,83 @@ fun HomeScreen(onOpenKeys: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
     ) {
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(14.dp))
 
+        // Шапка: знак бренда, название и статус.
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "teiker",
-                style = TextStyle(
-                    brush = Brush.linearGradient(listOf(Accent, AccentCyan)),
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.5).sp
+            BrandMark(40.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "TeikerVPN",
+                    style = TextStyle(
+                        brush = Brush.linearGradient(BrandGradient),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.4).sp
+                    )
                 )
-            )
+                Text(
+                    "Приватный туннель",
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.4.sp
+                )
+            }
             StatusPill(state.state)
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(10.dp))
 
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            ConnectOrb(state.state, onClick = ::toggle)
-        }
+        ConnectHero(state = state.state, elapsed = elapsed, onClick = ::toggle)
 
         if (state.state == VpnState.ERROR && !state.message.isNullOrBlank()) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             ErrorBanner(state.message.orEmpty())
-            Spacer(Modifier.height(8.dp))
         } else if (state.state == VpnState.DISCONNECTED && profiles.isEmpty()) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             InfoCard("Вставьте ключ подключения во вкладке «Ключи», чтобы подключиться.")
-            Spacer(Modifier.height(8.dp))
         }
 
         if (!crashText.isNullOrBlank()) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             CrashCard(crashText.orEmpty()) {
                 crashText = null
                 runCatching { java.io.File(context.filesDir, TeikerApp.CRASH_FILE).delete() }
             }
-            Spacer(Modifier.height(8.dp))
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
-        ProfileCard(
+        ActiveKeyCard(
             name = activeProfile?.name ?: "Ключ не выбран",
             detail = activeProfile?.let { "${it.protocol.title} · ${it.endpoint}" }
                 ?: "Добавьте vless / vmess / trojan / ss",
             onClick = onOpenKeys
         )
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
+
+        StatsCard(tx = tx, rx = rx, elapsed = elapsed)
+
+        Spacer(Modifier.height(10.dp))
 
         Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier
+                .align(Alignment.CenterHorizontally)
+                .clip(RoundedCornerShape(50))
+                .clickable { UpdateManager.check(context, manual = true) }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            StatTile(
-                icon = Icons.Rounded.ArrowUpward,
-                label = "Отдано",
-                value = formatBytes(tx),
-                tint = Accent,
-                modifier = Modifier.weight(1f)
-            )
-            StatTile(
-                icon = Icons.Rounded.ArrowDownward,
-                label = "Принято",
-                value = formatBytes(rx),
-                tint = AccentCyan,
-                modifier = Modifier.weight(1f)
-            )
-            StatTile(
-                icon = Icons.Rounded.Timer,
-                label = "Время",
-                value = formatDuration(elapsed),
-                tint = AccentViolet,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Spacer(Modifier.height(4.dp))
-
-        TextButton(
-            onClick = { UpdateManager.check(context, manual = true) },
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        ) {
-            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.size(6.dp))
+            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = TextMuted, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(6.dp))
             Text(
                 "Проверить обновления · v${BuildConfig.VERSION_NAME}",
-                color = Accent,
+                color = TextSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -291,36 +281,41 @@ fun HomeScreen(onOpenKeys: () -> Unit) {
 
 @Composable
 private fun LogCard(context: Context, text: String) {
-    val shape = RoundedCornerShape(16.dp)
-    Card(
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = CardBg),
-        modifier = Modifier.fillMaxWidth().border(1.dp, StrokeColor, shape)
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text(
-                "ЖУРНАЛ ЯДРА",
-                color = TextSecondary,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.sp
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = text,
-                color = TextSecondary,
-                fontSize = 10.sp,
-                lineHeight = 14.sp,
-                maxLines = 30,
-                overflow = TextOverflow.Ellipsis
-            )
-            TextButton(onClick = {
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                cm?.setPrimaryClip(ClipData.newPlainText("teiker log", text))
-            }) {
-                Text("Скопировать журнал", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            SectionLabel("Журнал ядра")
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("TeikerVPN log", text))
+                    }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = AccentCyan, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Скопировать", color = AccentCyan, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
             }
         }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = text,
+            color = TextSecondary,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+            maxLines = 30,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -346,110 +341,147 @@ private fun StatusPill(state: VpnState) {
             tint = TextSecondary
         }
     }
+    val shape = RoundedCornerShape(50)
     Row(
         Modifier
-            .clip(RoundedCornerShape(50))
-            .background(tint.copy(alpha = 0.14f))
+            .clip(shape)
+            .background(tint.copy(alpha = 0.13f))
+            .border(1.dp, tint.copy(alpha = 0.32f), shape)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
-        Spacer(Modifier.size(6.dp))
-        Text(label, color = tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Box(Modifier.size(7.dp).clip(CircleShape).background(tint))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = tint, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-private fun ConnectOrb(state: VpnState, onClick: () -> Unit) {
+private fun ConnectHero(state: VpnState, elapsed: Long, onClick: () -> Unit) {
     val connected = state == VpnState.CONNECTED
     val connecting = state == VpnState.CONNECTING
+    val failed = state == VpnState.ERROR
 
-    val transition = rememberInfiniteTransition(label = "orb")
+    val transition = rememberInfiniteTransition(label = "hero")
     val pulse by transition.animateFloat(
         initialValue = 1f,
-        targetValue = 1.34f,
-        animationSpec = infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Restart),
-        label = "pulseScale"
+        targetValue = 1.42f,
+        animationSpec = infiniteRepeatable(tween(1900, easing = FastOutSlowInEasing), RepeatMode.Restart),
+        label = "pulse"
     )
     val pulseAlpha by transition.animateFloat(
-        initialValue = 0.5f,
+        initialValue = 0.38f,
         targetValue = 0f,
-        animationSpec = infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(1900, easing = FastOutSlowInEasing), RepeatMode.Restart),
         label = "pulseAlpha"
     )
-    val spin by transition.animateFloat(
+    val angle by transition.animateFloat(
         initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Restart),
-        label = "spin"
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            tween(if (connecting) 1200 else 9000, easing = LinearEasing),
+            RepeatMode.Restart
+        ),
+        label = "angle"
     )
 
-    val ringColor = if (connected) AccentCyan else if (connecting) Warning else Accent
-    val orbBrush = if (connected) Brush.linearGradient(listOf(AccentCyan, Success))
-    else if (connecting) Brush.linearGradient(listOf(Warning, Accent))
-    else Brush.linearGradient(listOf(AccentViolet, Accent))
-    val caption = when (state) {
-        VpnState.CONNECTED -> "Отключить"
-        VpnState.CONNECTING -> "Подключение…"
-        else -> "Подключить"
+    val stateColor = when {
+        connected -> Emerald
+        connecting -> Warning
+        failed -> Danger
+        else -> Accent
+    }
+    val discGradient = when {
+        connected -> OnlineGradient
+        connecting -> WarmGradient
+        failed -> listOf(Danger, AccentViolet)
+        else -> IdleGradient
     }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier.size(280.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            // Внешнее кольцо-пульс
+        Box(Modifier.size(292.dp), contentAlignment = Alignment.Center) {
+            // Мягкое свечение
             Box(
                 Modifier
-                    .size(190.dp)
+                    .size(276.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(stateColor.copy(alpha = 0.22f), Color.Transparent)
+                        )
+                    )
+            )
+
+            // Пульсирующая волна
+            Box(
+                Modifier
+                    .size(196.dp)
                     .graphicsLayer {
                         scaleX = if (connected || connecting) pulse else 1f
                         scaleY = if (connected || connecting) pulse else 1f
                         alpha = if (connected || connecting) pulseAlpha else 0f
                     }
                     .clip(CircleShape)
-                    .background(ringColor.copy(alpha = 0.35f))
+                    .background(stateColor.copy(alpha = 0.35f))
             )
 
-            // Сияние
+            // Внешняя тонкая окружность
             Box(
                 Modifier
-                    .size(250.dp)
-                    .clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(ringColor.copy(alpha = 0.26f), Color.Transparent)))
+                    .size(256.dp)
+                    .border(1.dp, Color.White.copy(alpha = 0.07f), CircleShape)
             )
 
-            // Вращающееся кольцо, пока идёт подключение
-            if (connecting) {
-                Box(
-                    Modifier
-                        .size(206.dp)
-                        .graphicsLayer { rotationZ = spin * 360f }
-                        .clip(CircleShape)
-                        .border(3.dp, Accent.copy(alpha = 0.3f), CircleShape)
+            // Вращающееся градиентное кольцо-орбита
+            Canvas(
+                Modifier
+                    .size(236.dp)
+                    .graphicsLayer { rotationZ = angle }
+            ) {
+                val stroke = 4.dp.toPx()
+                val inset = stroke / 2f
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        BrandGradient + listOf(BrandGradient.first())
+                    ),
+                    startAngle = -90f,
+                    sweepAngle = if (connected) 360f else 250f,
+                    useCenter = false,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - stroke, size.height - stroke)
                 )
             }
 
-            // Круглая кнопка: только значок, строго по центру круга
+            // Главная кнопка подключения: только значок, строго по центру
             Box(
                 Modifier
-                    .size(188.dp)
+                    .size(180.dp)
                     .clip(CircleShape)
-                    .background(orbBrush)
+                    .background(Brush.linearGradient(discGradient))
                     .clickable(onClick = onClick),
                 contentAlignment = Alignment.Center
             ) {
+                Canvas(Modifier.matchParentSize()) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.30f), Color.Transparent),
+                            center = Offset(size.width * 0.32f, size.height * 0.22f),
+                            radius = size.width * 0.72f
+                        ),
+                        radius = size.width / 2f
+                    )
+                }
                 if (connecting) {
                     CircularProgressIndicator(
                         color = Color.White,
                         strokeWidth = 5.dp,
-                        modifier = Modifier.size(52.dp)
+                        modifier = Modifier.size(54.dp)
                     )
                 } else {
                     Icon(
                         Icons.Rounded.PowerSettingsNew,
-                        contentDescription = caption,
+                        contentDescription = if (connected) "Отключить" else "Подключить",
                         tint = Color.White,
                         modifier = Modifier.size(84.dp)
                     )
@@ -457,153 +489,195 @@ private fun ConnectOrb(state: VpnState, onClick: () -> Unit) {
             }
         }
 
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(4.dp))
+
         Text(
-            text = caption,
-            color = ringColor,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.3.sp
+            text = when {
+                connected -> "Защищено"
+                connecting -> "Подключаемся…"
+                failed -> "Ошибка подключения"
+                else -> "VPN выключен"
+            },
+            color = TextPrimary,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (-0.3).sp
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = when {
+                connected -> "Сессия ${formatDuration(elapsed)} · нажмите, чтобы отключить"
+                connecting -> "Устанавливаем защищённый туннель"
+                failed -> "Нажмите, чтобы попробовать снова"
+                else -> "Нажмите, чтобы включить защиту"
+            },
+            color = TextSecondary,
+            fontSize = 12.5.sp
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ProfileCard(name: String, detail: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(20.dp)
-    Card(
+private fun ActiveKeyCard(name: String, detail: String, onClick: () -> Unit) {
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
         onClick = onClick,
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = CardBg),
-        modifier = Modifier.fillMaxWidth().border(1.dp, StrokeColor, shape)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(AccentCyan.copy(alpha = 0.30f), AccentViolet.copy(alpha = 0.20f))
+                        )
+                    )
+                    .border(1.dp, AccentCyan.copy(alpha = 0.32f), RoundedCornerShape(15.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Lock, contentDescription = null, tint = AccentCyan, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    "АКТИВНЫЙ КЛЮЧ",
-                    color = TextSecondary,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.sp
-                )
-                Spacer(Modifier.height(4.dp))
+                SectionLabel("Активный ключ")
+                Spacer(Modifier.height(3.dp))
                 Text(
                     name,
                     color = TextPrimary,
                     fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(Modifier.height(1.dp))
                 Text(
                     detail,
                     color = TextSecondary,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.size(10.dp))
-            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextSecondary)
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextMuted)
         }
     }
 }
 
 @Composable
-private fun StatTile(
+private fun StatsCard(tx: Long, rx: Long, elapsed: Long) {
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        contentPadding = PaddingValues(vertical = 14.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            StatCell(Icons.Rounded.ArrowUpward, formatBytes(tx), "Отдано", Accent, Modifier.weight(1f))
+            Box(Modifier.width(1.dp).height(36.dp).background(StrokeColor))
+            StatCell(Icons.Rounded.ArrowDownward, formatBytes(rx), "Принято", AccentCyan, Modifier.weight(1f))
+            Box(Modifier.width(1.dp).height(36.dp).background(StrokeColor))
+            StatCell(Icons.Rounded.Timer, formatDuration(elapsed), "Время", AccentViolet, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun StatCell(
     icon: ImageVector,
-    label: String,
     value: String,
+    label: String,
     tint: Color,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(18.dp)
-    Column(
-        modifier
-            .clip(shape)
-            .background(CardBg)
-            .border(1.dp, StrokeColor, shape)
-            .padding(vertical = 12.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(tint.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+        }
         Spacer(Modifier.height(6.dp))
-        Text(value, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
-        Spacer(Modifier.height(3.dp))
-        Text(label, color = TextSecondary, fontSize = 11.sp)
+        Text(value, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+        Spacer(Modifier.height(1.dp))
+        Text(label, color = TextMuted, fontSize = 11.sp)
     }
 }
 
 @Composable
 private fun ErrorBanner(message: String) {
-    val shape = RoundedCornerShape(16.dp)
-    Card(
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = Danger.copy(alpha = 0.12f)),
-        modifier = Modifier.fillMaxWidth().border(1.dp, Danger.copy(alpha = 0.35f), shape)
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Danger.copy(alpha = 0.12f))
+            .border(1.dp, Danger.copy(alpha = 0.35f), shape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, tint = Danger, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.size(10.dp))
-            Text(message, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
-        }
+        Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, tint = Danger, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(message, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
     }
 }
 
 @Composable
 private fun CrashCard(text: String, onDismiss: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    Card(
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = Danger.copy(alpha = 0.10f)),
-        modifier = Modifier.fillMaxWidth().border(1.dp, Danger.copy(alpha = 0.3f), shape)
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text(
-                "Прошлый запуск завершился ошибкой",
-                color = Danger,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text,
-                color = TextSecondary,
-                fontSize = 10.sp,
-                lineHeight = 14.sp,
-                maxLines = 12,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(4.dp))
-            TextButton(onClick = onDismiss) {
-                Text("Скрыть", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            }
-        }
+        Text(
+            "Прошлый запуск завершился ошибкой",
+            color = Danger,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = text,
+            color = TextSecondary,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+            maxLines = 12,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Скрыть",
+            color = Accent,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable(onClick = onDismiss)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+        )
     }
 }
 
 @Composable
 private fun InfoCard(text: String) {
-    val shape = RoundedCornerShape(16.dp)
-    Card(
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = CardBg),
-        modifier = Modifier.fillMaxWidth().border(1.dp, StrokeColor, shape)
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Text(
             text,
             color = TextSecondary,
             fontSize = 13.sp,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+            lineHeight = 18.sp
         )
     }
 }

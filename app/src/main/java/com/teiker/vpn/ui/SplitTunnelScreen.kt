@@ -34,14 +34,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -58,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -73,15 +70,20 @@ import com.teiker.vpn.data.RoutingMode
 import com.teiker.vpn.traffic.AppInfo
 import com.teiker.vpn.traffic.AppTrafficRepository
 import com.teiker.vpn.ui.theme.Accent
+import com.teiker.vpn.ui.theme.AccentCyan
+import com.teiker.vpn.ui.theme.AccentViolet
+import com.teiker.vpn.ui.theme.BrandGradient
 import com.teiker.vpn.ui.theme.CardBg
+import com.teiker.vpn.ui.theme.OnlineGradient
 import com.teiker.vpn.ui.theme.StrokeColor
+import com.teiker.vpn.ui.theme.StrokeSoft
+import com.teiker.vpn.ui.theme.TextMuted
 import com.teiker.vpn.ui.theme.TextPrimary
 import com.teiker.vpn.ui.theme.TextSecondary
 import com.teiker.vpn.ui.theme.Warning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SplitTunnelScreen() {
     val context = LocalContext.current
@@ -125,24 +127,26 @@ fun SplitTunnelScreen() {
         RoutingMode.ONLY_SELECTED -> trackedCount
         RoutingMode.ALL_EXCEPT -> (apps.size - trackedCount).coerceAtLeast(0)
     }
+    val fraction = if (apps.isEmpty()) 0f else viaVpn.toFloat() / apps.size.toFloat()
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxHeight().fillMaxWidth(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 Column {
                     Text(
                         "Контроль трафика",
                         color = TextPrimary,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.6).sp
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(3.dp))
                     Text(
-                        "Выберите, какие приложения идти через VPN, а какие обычным маршрутом.",
+                        "Выберите, какие приложения идут через VPN, а какие — обычным маршрутом.",
                         color = TextSecondary,
                         fontSize = 13.sp,
                         lineHeight = 18.sp
@@ -150,48 +154,86 @@ fun SplitTunnelScreen() {
                 }
             }
 
+            // Переключатель режима
             item {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    RoutingMode.entries.forEachIndexed { index, m ->
-                        SegmentedButton(
-                            selected = mode == m,
-                            onClick = { store.setRoutingMode(m) },
-                            shape = SegmentedButtonDefaults.itemShape(index, RoutingMode.entries.size),
-                            colors = SegmentedButtonDefaults.colors(
-                                activeContainerColor = Accent.copy(alpha = 0.24f),
-                                activeContentColor = TextPrimary,
-                                inactiveContainerColor = CardBg,
-                                inactiveContentColor = TextSecondary,
-                                activeBorderColor = Accent,
-                                inactiveBorderColor = StrokeColor
-                            )
-                        ) {
-                            Text(m.shortTitle, fontSize = 12.sp, maxLines = 1)
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    contentPadding = PaddingValues(5.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        RoutingMode.entries.forEach { m ->
+                            val active = mode == m
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(17.dp))
+                                    .then(
+                                        if (active) Modifier.background(
+                                            Brush.horizontalGradient(BrandGradient)
+                                        ) else Modifier
+                                    )
+                                    .clickable { store.setRoutingMode(m) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    m.shortTitle,
+                                    color = if (active) Color(0xFF041024) else TextSecondary,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
             }
 
+            // Сводка по режиму
             item {
-                val shape = RoundedCornerShape(16.dp)
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(shape)
-                        .background(CardBg)
-                        .border(1.dp, StrokeColor, shape)
-                        .padding(14.dp)
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    contentPadding = PaddingValues(16.dp)
                 ) {
-                    Text(mode.title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                    Spacer(Modifier.height(2.dp))
-                    Text(mode.subtitle, color = TextSecondary, fontSize = 12.sp)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Через VPN: $viaVpn из ${apps.size}",
-                        color = Accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(mode.title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Spacer(Modifier.height(2.dp))
+                            Text(mode.subtitle, color = TextSecondary, fontSize = 12.sp, lineHeight = 16.sp)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                "$viaVpn",
+                                color = AccentCyan,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 26.sp,
+                                letterSpacing = (-0.5).sp
+                            )
+                            Text("из ${apps.size} приложений", color = TextMuted, fontSize = 11.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(StrokeColor)
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Brush.horizontalGradient(OnlineGradient))
+                        )
+                    }
                 }
             }
 
@@ -205,19 +247,19 @@ fun SplitTunnelScreen() {
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("Поиск приложений", color = TextSecondary) },
+                    placeholder = { Text("Поиск приложений", color = TextMuted) },
                     leadingIcon = {
                         Icon(Icons.Rounded.Search, contentDescription = null, tint = TextSecondary)
                     },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Accent,
+                        focusedBorderColor = AccentCyan.copy(alpha = 0.7f),
                         unfocusedBorderColor = StrokeColor,
-                        focusedContainerColor = CardBg,
-                        unfocusedContainerColor = CardBg,
+                        focusedContainerColor = CardBg.copy(alpha = 0.85f),
+                        unfocusedContainerColor = CardBg.copy(alpha = 0.85f),
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary,
-                        cursorColor = Accent
+                        cursorColor = AccentCyan
                     )
                 )
             }
@@ -226,12 +268,15 @@ fun SplitTunnelScreen() {
             item {
                 OutlinedButton(
                     onClick = { showPicker = true },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, Accent.copy(alpha = 0.45f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary)
+                    border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.40f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = AccentCyan.copy(alpha = 0.06f),
+                        contentColor = TextPrimary
+                    )
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = AccentCyan, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Добавить своё приложение", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 }
@@ -239,8 +284,19 @@ fun SplitTunnelScreen() {
 
             if (selectable && selected.isNotEmpty()) {
                 item {
-                    TextButton(onClick = { store.clearPackages() }) {
-                        Text("Сбросить выбор (${selected.size})", color = Accent, fontWeight = FontWeight.Medium)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        val shape = RoundedCornerShape(50)
+                        Text(
+                            "Сбросить выбор (${selected.size})",
+                            color = AccentCyan,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.5.sp,
+                            modifier = Modifier
+                                .clip(shape)
+                                .border(1.dp, AccentCyan.copy(alpha = 0.28f), shape)
+                                .clickable { store.clearPackages() }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
                     }
                 }
             }
@@ -253,7 +309,7 @@ fun SplitTunnelScreen() {
                             .padding(32.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(color = Accent)
+                        CircularProgressIndicator(color = AccentCyan)
                     }
                 }
             } else if (filtered.isEmpty()) {
@@ -300,18 +356,18 @@ private fun AppIcon(app: AppInfo, size: Dp) {
         Image(
             bitmap = icon,
             contentDescription = null,
-            modifier = Modifier.size(size).clip(RoundedCornerShape(10.dp))
+            modifier = Modifier.size(size).clip(RoundedCornerShape(12.dp))
         )
     } else {
         Box(
             Modifier
                 .size(size)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Accent.copy(alpha = 0.18f)),
+                .clip(RoundedCornerShape(12.dp))
+                .background(Brush.linearGradient(listOf(Accent.copy(alpha = 0.35f), AccentViolet.copy(alpha = 0.25f)))),
             contentAlignment = Alignment.Center
         ) {
             val letter = app.label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
-            Text(letter, color = Accent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(letter, color = AccentCyan, fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
     }
 }
@@ -323,49 +379,47 @@ private fun AppRow(
     enabled: Boolean,
     onToggle: () -> Unit
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(CardBg.copy(alpha = if (enabled) 1f else 0.55f))
-            .border(1.dp, StrokeColor, shape)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        highlighted = checked && enabled,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        AppIcon(app, 40.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                app.label,
-                color = TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(2.dp))
-            val rx = app.rxBytes
-            val tx = app.txBytes
-            Text(
-                if (rx > 0 || tx > 0) "↓ ${formatBytes(rx)}   ↑ ${formatBytes(tx)}" else app.packageName,
-                color = TextSecondary,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(app, 42.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    app.label,
+                    color = if (enabled || checked) TextPrimary else TextSecondary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                val rx = app.rxBytes
+                val tx = app.txBytes
+                Text(
+                    if (rx > 0 || tx > 0) "↓ ${formatBytes(rx)}   ↑ ${formatBytes(tx)}" else app.packageName,
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Switch(
+                checked = checked,
+                onCheckedChange = { onToggle() },
+                enabled = enabled,
+                colors = SwitchDefaults.colors(
+                    checkedTrackColor = AccentCyan,
+                    checkedThumbColor = Color(0xFF041024),
+                    uncheckedTrackColor = StrokeColor,
+                    uncheckedThumbColor = TextMuted
+                )
             )
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = { onToggle() },
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = Accent,
-                checkedThumbColor = Color.White,
-                uncheckedTrackColor = StrokeColor,
-                uncheckedThumbColor = TextSecondary
-            )
-        )
     }
 }
 
@@ -387,7 +441,7 @@ private fun AddAppDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CardBg,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
         title = {
             Column {
                 Text("Добавить приложение", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -402,17 +456,17 @@ private fun AddAppDialog(
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("Поиск", color = TextSecondary) },
+                    placeholder = { Text("Поиск", color = TextMuted) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TextSecondary) },
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Accent,
+                        focusedBorderColor = AccentCyan.copy(alpha = 0.7f),
                         unfocusedBorderColor = StrokeColor,
                         focusedContainerColor = CardBg,
                         unfocusedContainerColor = CardBg,
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary,
-                        cursorColor = Accent
+                        cursorColor = AccentCyan
                     )
                 )
                 Spacer(Modifier.height(8.dp))
@@ -423,7 +477,7 @@ private fun AddAppDialog(
                         Modifier.fillMaxWidth().height(180.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(color = Accent)
+                        CircularProgressIndicator(color = AccentCyan)
                     }
                     else -> {
                         val q = query.trim().lowercase()
@@ -472,7 +526,7 @@ private fun AddAppDialog(
                                             )
                                         }
                                         if (added) {
-                                            Text("уже в списке", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                            Text("уже в списке", color = AccentCyan, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                                         }
                                     }
                                 }
@@ -492,12 +546,12 @@ private fun AddAppDialog(
 
 @Composable
 private fun PermissionBanner(onOpen: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(20.dp)
     Column(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Warning.copy(alpha = 0.12f))
+            .background(Warning.copy(alpha = 0.10f))
             .border(1.dp, Warning.copy(alpha = 0.35f), shape)
             .padding(14.dp)
     ) {
@@ -507,27 +561,27 @@ private fun PermissionBanner(onOpen: () -> Unit) {
             Text(
                 "Нет доступа к статистике использования",
                 color = TextPrimary,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 fontSize = 13.sp
             )
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "Чтобы видеть все приложения и их трафик, разрешите teiker доступ к «Статистике использования». Приложения с иконкой в лаунчере видны и без этого, а любое приложение можно добавить вручную.",
+            "Чтобы видеть все приложения и их трафик, разрешите TeikerVPN доступ к «Статистике использования». Приложения с иконкой в лаунчере видны и без этого, а любое приложение можно добавить вручную.",
             color = TextSecondary,
             fontSize = 12.sp,
             lineHeight = 17.sp
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Button(
             onClick = onOpen,
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = Warning,
-                contentColor = Color.Black
+                contentColor = Color(0xFF1A1200)
             )
         ) {
-            Text("Открыть настройки", fontWeight = FontWeight.SemiBold)
+            Text("Открыть настройки", fontWeight = FontWeight.ExtraBold)
         }
     }
 }

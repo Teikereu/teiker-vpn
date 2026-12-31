@@ -69,7 +69,7 @@ class TeikerVpnService : VpnService() {
         val profile = store.activeProfile()
 
         // ВАЖНО: после startForegroundService() нужно сразу вызвать startForeground().
-        startForegroundNotification(profile?.name ?: "teiker")
+        startForegroundNotification(profile?.name ?: "TeikerVPN")
 
         if (profile == null) {
             starting = false
@@ -180,7 +180,7 @@ class TeikerVpnService : VpnService() {
      */
     fun createTun(): ParcelFileDescriptor {
         val builder = Builder()
-            .setSession("teiker")
+            .setSession("TeikerVPN")
             .setMtu(1500)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             builder.setMetered(false)
@@ -265,7 +265,7 @@ class TeikerVpnService : VpnService() {
                 "VPN-подключение",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Статус активного VPN-подключения teiker"
+                description = "Статус активного VPN-подключения TeikerVPN"
                 setShowBadge(false)
             }
             val manager = getSystemService(NotificationManager::class.java)
@@ -309,7 +309,7 @@ class TeikerVpnService : VpnService() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_vpn)
-            .setContentTitle("teiker · VPN активен")
+            .setContentTitle("TeikerVPN · защищено")
             .setContentText(profileName)
             .setOngoing(true)
             .setShowWhen(false)

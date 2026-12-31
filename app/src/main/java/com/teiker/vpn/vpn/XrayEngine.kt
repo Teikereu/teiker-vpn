@@ -73,7 +73,7 @@ object XrayEngine : TunnelEngine {
             ensureInit(svc)
             EngineLog.startSession(
                 svc,
-                "===== teiker ${BuildConfig.VERSION_NAME}: запуск Xray (${runCatching { Libv2ray.checkVersionX() }.getOrDefault("?")}), " +
+                "===== TeikerVPN ${BuildConfig.VERSION_NAME}: запуск Xray (${runCatching { Libv2ray.checkVersionX() }.getOrDefault("?")}), " +
                     "ключ «${profile.name}» (${profile.protocol} ${profile.host}:${profile.port}, ${profile.transport}/${profile.security}) ====="
             )
             val configSource = when {
