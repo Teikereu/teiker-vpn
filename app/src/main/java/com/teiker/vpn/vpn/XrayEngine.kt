@@ -5,7 +5,6 @@ import android.net.ConnectivityManager
 import android.net.VpnService
 import android.os.Build
 import android.system.OsConstants
-import android.util.Base64
 import android.util.Log
 import com.teiker.vpn.BuildConfig
 import com.teiker.vpn.data.VpnProfile
@@ -16,6 +15,7 @@ import libv2ray.Libv2ray
 import libv2ray.ProcessFinder
 import java.net.InetSocketAddress
 import java.security.SecureRandom
+import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -119,29 +119,38 @@ object XrayEngine : TunnelEngine {
             runCatching { Seq.setContext(appCtx) }
             val assetDir = runCatching { appCtx.getDir("xray-assets", Context.MODE_PRIVATE).absolutePath }.getOrDefault("")
             val prefs = appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            var key = prefs.getString(KEY_XUDP, null)
+            var key = prefs.getString(KEY_XUDP, null)?.trim()
             if (!isValidXudpKey(key)) {
-                // Xray ждёт base64url без паддинга от ровно 32 байт (base64.RawURLEncoding).
-                // Версии 1.0.9–1.0.10 сохраняли сюда 32 hex-символа — ядро отклоняло такой ключ
-                // с ошибкой «xray.xudp.basekey: invalid value (BaseKey must be 32 bytes)».
+                // Xray ждёт строго base64url без паддинга от ровно 32 байт (base64.RawURLEncoding):
+                // 43 символа из [A-Za-z0-9_-]. Прежние версии сохраняли hex (1.0.9–1.0.10) или
+                // ключ с переводом строки от android.util.Base64 (1.0.11–1.0.12 — Go-декодер
+                // на устройстве видел от него только 30 байт: «len 30»).
                 key = newXudpKey()
                 prefs.edit().putString(KEY_XUDP, key).apply()
             }
+            EngineLog.append(appCtx, "XUDP-ключ: ${key!!.length} симв. (строгий base64url)")
             Libv2ray.initCoreEnv(assetDir, key)
             initDone.set(true)
         }
     }
 
+    private val XUDP_KEY_PATTERN = Regex("^[A-Za-z0-9_-]{43}$")
+
+    /**
+     * Ключ XUDP: ровно 32 случайных байта в base64url без паддинга и без каких-либо переносов
+     * строки. Используем java.util.Base64 (API 26+): в отличие от android.util.Base64 он
+     * никогда не добавляет '\n' в конец строки.
+     */
     private fun newXudpKey(): String {
         val bytes = ByteArray(32)
         SecureRandom().nextBytes(bytes)
-        return Base64.encodeToString(bytes, Base64.NO_PADDING or Base64.URL_SAFE)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
     }
 
     private fun isValidXudpKey(key: String?): Boolean {
-        if (key.isNullOrBlank()) return false
+        if (key == null || !XUDP_KEY_PATTERN.matches(key)) return false
         return runCatching {
-            Base64.decode(key, Base64.NO_PADDING or Base64.URL_SAFE).size == 32
+            Base64.getUrlDecoder().decode(key).size == 32
         }.getOrDefault(false)
     }
 
