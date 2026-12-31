@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
@@ -91,7 +92,9 @@ fun UpdateDialogs() {
     }
 
     when (val s = state) {
-        is UpdateState.Available -> AvailableDialog(s, context)
+        // Фоновая находка (manual = false) показывается компактной плашкой UpdateBanner,
+        // окно «Что нового» открывается по тапу на плашку или при ручной проверке.
+        is UpdateState.Available -> if (s.manual) AvailableDialog(s, context)
         is UpdateState.Downloading -> DownloadingDialog(s)
         is UpdateState.NeedPermission -> PermissionDialog(context)
         is UpdateState.Installing -> InstallingDialog()
@@ -99,6 +102,76 @@ fun UpdateDialogs() {
         is UpdateState.Error -> ErrorDialog(s.message, context)
         is UpdateState.Installed -> InstalledDialog { UpdateManager.dismiss() }
         UpdateState.Idle, UpdateState.Checking -> Unit
+    }
+}
+
+/**
+ * Компактная плашка «Вышло новое обновление» — показывается при фоновой проверке и не
+ * перекрывает экран. Тап открывает окно «Что нового»; крестик — откладывает эту версию.
+ */
+@Composable
+fun UpdateBanner(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val state by UpdateManager.state.collectAsState()
+    val s = state as? UpdateState.Available ?: return
+    if (s.manual) return
+
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF14203F), Color(0xFF0C1428))))
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(Gold.copy(alpha = 0.75f), AccentCyan.copy(alpha = 0.45f), AccentViolet.copy(alpha = 0.7f))
+                ),
+                shape
+            )
+            .clickable { UpdateManager.openDetails() }
+            .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Brush.linearGradient(listOf(Gold.copy(alpha = 0.30f), AccentViolet.copy(alpha = 0.24f))))
+                .border(1.dp, Gold.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Star, contentDescription = null, tint = Gold, modifier = Modifier.size(17.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "Вышло новое обновление",
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "TeikerVPN ${s.info.version} · нажмите, чтобы посмотреть",
+                color = TextSecondary,
+                fontSize = 11.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .clickable { UpdateManager.skip(context, s.info) },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Close, contentDescription = "Скрыть", tint = TextMuted, modifier = Modifier.size(18.dp))
+        }
     }
 }
 

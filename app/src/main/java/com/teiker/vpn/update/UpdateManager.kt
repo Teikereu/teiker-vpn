@@ -21,7 +21,8 @@ sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
     data class UpToDate(val manual: Boolean) : UpdateState
-    data class Available(val info: UpdateInfo) : UpdateState
+    /** manual = false — фоновая проверка: показываем компактную плашку; manual = true — открываем окно «Что нового». */
+    data class Available(val info: UpdateInfo, val manual: Boolean = false) : UpdateState
     data class Downloading(val info: UpdateInfo, val progress: Int) : UpdateState
     data class NeedPermission(val info: UpdateInfo, val apk: File) : UpdateState
     data class Installing(val info: UpdateInfo) : UpdateState
@@ -80,7 +81,7 @@ object UpdateManager {
                     !manual && skipped == info.version ->
                         _state.value = UpdateState.Idle
                     else ->
-                        _state.value = UpdateState.Available(info)
+                        _state.value = UpdateState.Available(info, manual)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -99,6 +100,14 @@ object UpdateManager {
 
     fun dismiss() {
         _state.value = UpdateState.Idle
+    }
+
+    /** Тап по плашке «Вышло новое обновление» — открываем окно «Что нового» с этим релизом. */
+    fun openDetails() {
+        val cur = _state.value
+        if (cur is UpdateState.Available && !cur.manual) {
+            _state.value = cur.copy(manual = true)
+        }
     }
 
     fun download(context: Context, info: UpdateInfo) {

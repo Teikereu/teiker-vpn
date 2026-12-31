@@ -2,9 +2,6 @@ package com.teiker.vpn.ui
 
 import android.Manifest
 import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.pm.PackageManager
 import android.net.TrafficStats
 import android.net.VpnService
@@ -41,7 +38,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
@@ -94,7 +90,6 @@ import com.teiker.vpn.ui.theme.TextSecondary
 import com.teiker.vpn.ui.theme.WarmGradient
 import com.teiker.vpn.ui.theme.Warning
 import com.teiker.vpn.update.UpdateManager
-import com.teiker.vpn.vpn.EngineLog
 import com.teiker.vpn.vpn.VpnController
 import com.teiker.vpn.vpn.VpnState
 import kotlinx.coroutines.delay
@@ -172,15 +167,6 @@ fun HomeScreen(onOpenKeys: () -> Unit) {
     }
 
     val elapsed = if (connected) (nowMs - state.connectedAt).coerceAtLeast(0) else 0L
-
-    // Хвост журнала ядра для диагностики на устройстве.
-    var logText by remember { mutableStateOf("") }
-    LaunchedEffect(state.state) {
-        while (true) {
-            logText = if (state.state == VpnState.DISCONNECTED) "" else EngineLog.read(context, 4000)
-            delay(2000)
-        }
-    }
 
     Column(
         Modifier
@@ -276,52 +262,7 @@ fun HomeScreen(onOpenKeys: () -> Unit) {
             )
         }
 
-        if (logText.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
-            LogCard(context, logText)
-        }
-
         Spacer(Modifier.height(20.dp))
-    }
-}
-
-@Composable
-private fun LogCard(context: Context, text: String) {
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            SectionLabel("Журнал ядра")
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("TeikerVPN log", text))
-                    }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = AccentCyan, modifier = Modifier.size(13.dp))
-                Spacer(Modifier.width(5.dp))
-                Text("Скопировать", color = AccentCyan, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = text,
-            color = TextSecondary,
-            fontSize = 10.sp,
-            lineHeight = 14.sp,
-            maxLines = 30,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 

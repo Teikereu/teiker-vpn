@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.Icon
@@ -54,7 +55,8 @@ import com.teiker.vpn.update.UpdateManager
 enum class Tab(val title: String, val icon: ImageVector) {
     Home("Главная", Icons.Rounded.Bolt),
     Keys("Ключи", Icons.Rounded.VpnKey),
-    Traffic("Трафик", Icons.Rounded.Tune)
+    Traffic("Трафик", Icons.Rounded.Tune),
+    Settings("Настройки", Icons.Rounded.Settings)
 }
 
 @Composable
@@ -73,10 +75,19 @@ fun AppShell() {
                     Tab.Home -> HomeScreen(onOpenKeys = { tab = Tab.Keys })
                     Tab.Keys -> KeysScreen()
                     Tab.Traffic -> SplitTunnelScreen()
+                    Tab.Settings -> SettingsScreen()
                 }
             }
             TeikerBottomBar(tab) { tab = it }
         }
+
+        // Компактная плашка «Вышло новое обновление» — появляется при фоновой проверке над нижней панелью.
+        UpdateBanner(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = 96.dp)
+        )
 
         // Диалоги обновлений поверх любого экрана.
         UpdateDialogs()
