@@ -58,6 +58,39 @@ class ProfileStore private constructor(context: Context) {
         return added
     }
 
+    /**
+     * Обновляет профили из свежей подписки: совпадающие серверы (протокол + хост + порт + секрет)
+     * заменяются свежими данными с сохранением id и выбранного ключа, новые — добавляются.
+     * Возвращает количество обработанных профилей.
+     */
+    fun mergeProfiles(incoming: List<VpnProfile>): Int {
+        if (incoming.isEmpty()) return 0
+        val current = _profiles.value.toMutableList()
+        incoming.forEach { fresh ->
+            val idx = current.indexOfFirst { sameEndpoint(it, fresh) }
+            if (idx >= 0) {
+                current[idx] = fresh.copy(
+                    id = current[idx].id,
+                    name = current[idx].name.ifBlank { fresh.name }
+                )
+            } else {
+                current.add(fresh)
+            }
+        }
+        val merged = LinkedHashMap<String, VpnProfile>()
+        current.forEach { merged[it.id] = it }
+        val list = merged.values.toList()
+        _profiles.value = list
+        persistProfiles(list)
+        if (_selectedProfileId.value == null || list.none { it.id == _selectedProfileId.value }) {
+            selectProfile(list.firstOrNull()?.id)
+        }
+        return incoming.size
+    }
+
+    private fun sameEndpoint(a: VpnProfile, b: VpnProfile): Boolean =
+        a.protocol == b.protocol && a.host == b.host && a.port == b.port && a.secret == b.secret
+
     fun removeProfile(id: String) {
         val updated = _profiles.value.filterNot { it.id == id }
         _profiles.value = updated

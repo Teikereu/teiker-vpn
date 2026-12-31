@@ -76,6 +76,12 @@ object XrayEngine : TunnelEngine {
                 "===== teiker ${BuildConfig.VERSION_NAME}: запуск Xray (${runCatching { Libv2ray.checkVersionX() }.getOrDefault("?")}), " +
                     "ключ «${profile.name}» (${profile.protocol} ${profile.host}:${profile.port}, ${profile.transport}/${profile.security}) ====="
             )
+            val configSource = if (!profile.params["rawOutbound"].isNullOrBlank()) {
+                "аутбаунд из подписки (как есть)"
+            } else {
+                "собран из полей ключа (${profile.transport}, path=${profile.params["path"].orEmpty().ifBlank { "-" }}, host=${profile.params["host"].orEmpty().ifBlank { "-" }})"
+            }
+            EngineLog.append(svc, "конфиг: $configSource")
             val config = XrayConfig.build(profile, MTU, svc.xrayErrorLogPath())
             val pfd = svc.createTun()
             val c = Libv2ray.newCoreController(Callback(svc))

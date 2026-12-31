@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -86,11 +87,46 @@ fun KeysScreen() {
     var statusIsError by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var announce by remember { mutableStateOf<String?>(null) }
+    var subUrl by remember { mutableStateOf(SubscriptionFetcher.lastUrl(context)) }
     val scope = rememberCoroutineScope()
 
     fun report(message: String, error: Boolean = false) {
         status = message
         statusIsError = error
+    }
+
+    /** Перезагружает сохранённую подписку и обновляет параметры серверов (сохраняя выбранный ключ). */
+    fun refreshSubscription() {
+        val url = subUrl ?: return
+        if (busy) return
+        busy = true
+        scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val resp = SubscriptionFetcher.fetch(context, url)
+                    resp to SubscriptionParser.parse(resp.body)
+                }
+            }
+            result.onSuccess { pair ->
+                val resp = pair.first
+                val parsed = pair.second
+                announce = resp.announce?.takeIf { it.isNotBlank() }
+                if (parsed.profiles.isNotEmpty()) {
+                    store.mergeProfiles(parsed.profiles)
+                    report("Подписка обновлена: серверов ${parsed.profiles.size}")
+                    PingManager.pingAll(store.profiles.value)
+                } else {
+                    val details = ArrayList<String>()
+                    details.addAll(parsed.notices)
+                    if (resp.hwidMaxDevicesReached) details.add("Достигнут лимит устройств — удалите старое устройство в боте сервиса")
+                    if (resp.hwidNotSupported) details.add("Панель не приняла приложение (HWID)")
+                    report(details.distinct().joinToString(". ").ifBlank { "В подписке не найдено серверов" }, true)
+                }
+            }.onFailure { e ->
+                report("Не удалось обновить подписку: ${e.message ?: "сеть недоступна"}", true)
+            }
+            busy = false
+        }
     }
 
     fun importText(raw: String) {
@@ -120,12 +156,11 @@ fun KeysScreen() {
                     announce = resp.announce?.takeIf { it.isNotBlank() }
 
                     if (parsed.profiles.isNotEmpty()) {
-                        val added = store.addProfiles(parsed.profiles)
+                        SubscriptionFetcher.rememberUrl(context, text)
+                        subUrl = text
+                        val changed = store.mergeProfiles(parsed.profiles)
                         val parts = ArrayList<String>()
-                        parts.add(
-                            if (added.isEmpty()) "Все серверы из подписки уже добавлены"
-                            else "Из подписки добавлено серверов: ${added.size}"
-                        )
+                        parts.add("Из подписки серверов: $changed")
                         if (parsed.notices.isNotEmpty()) parts.add(parsed.notices.joinToString(" · "))
                         report(parts.joinToString(". "))
                         input = ""
@@ -252,6 +287,21 @@ fun KeysScreen() {
                     )
                     Spacer(Modifier.width(6.dp))
                     Text("Из буфера", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        if (!subUrl.isNullOrBlank()) {
+            item {
+                TextButton(onClick = { refreshSubscription() }, enabled = !busy) {
+                    Icon(
+                        Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Обновить подписку", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }

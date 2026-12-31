@@ -54,7 +54,7 @@
 
 ## Установка
 
-1. Откройте [раздел Releases](https://github.com/Teikereu/teiker-vpn/releases/latest) и скачайте последний APK (`teiker-1.0.11.apk` или новее, ~55 МБ).
+1. Откройте [раздел Releases](https://github.com/Teikereu/teiker-vpn/releases/latest) и скачайте последний APK (`teiker-1.0.12.apk` или новее, ~55 МБ).
 2. Разрешите установку из неизвестных источников и установите APK.
 3. Откройте вкладку **«Ключи»**, вставьте ключ (или ссылку на подписку) и нажмите **«Добавить»**.
 4. Перейдите на **«Главную»** и нажмите большую кнопку подключения.
@@ -75,13 +75,13 @@
 ## Обновления через GitHub Releases
 
 1. Приложение запрашивает `https://api.github.com/repos/Teikereu/teiker-vpn/releases/latest` при запуске (не чаще раза в 6 часов) и по кнопке «Проверить обновления · vX.Y.Z» на главной.
-2. Сравнивает тег релиза (`v1.0.11`) с установленной версией и показывает окно с названием и заметками релиза.
+2. Сравнивает тег релиза (`v1.0.12`) с установленной версией и показывает окно с названием и заметками релиза.
 3. По «Обновить» скачивает APK-ассет с прогресс-баром и запускает системную установку через `PackageInstaller` (при необходимости предлагает разрешить «Установка неизвестных приложений» и продолжает после возврата).
 
 **Как выпустить обновление:** поднимите `versionCode` и `versionName` в [`app/build.gradle.kts`](app/build.gradle.kts), закоммитьте, поставьте тег `v1.0.1` и отправьте — или соберите `assembleRelease` вручную и прикрепите APK к релизу:
 
 ```bash
-gh release create v1.0.11 app-release.apk --title "teiker 1.0.11" --notes "Что нового"
+gh release create v1.0.12 app-release.apk --title "teiker 1.0.12" --notes "Что нового"
 ```
 
 Все APK должны быть подписаны одним и тем же ключом (иначе Android откажется ставить обновление поверх). Секреты CI (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) уже добавлены в репозиторий; workflow — `.github/workflows/release.yml`.
@@ -105,7 +105,7 @@ gradle wrapper --gradle-version 8.9
 ./gradlew :app:assembleRelease
 ```
 
-**Проверено:** release-сборка `1.0.11` собрана Gradle 8.9 + JDK 17 + Android SDK 35 (`BUILD SUCCESSFUL`) и подписана release-keystore; APK проверен `apksigner verify` (схема v2, подписант `CN=teiker`) и `aapt2 dump badging` (`com.teiker.vpn`, versionCode `12`, versionName `1.0.11`, native-code `arm64-v8a`, размер ~54,6 МБ). Готовый файл приложен к релизу `v1.0.11`. Конфиг Xray проверен реальным `xray run -test` версии 26.12.31 (VLESS+XHTTP/TLS с реальным доменом, VMess+WS/TLS, Trojan+gRPC/TLS, Shadowsocks — `Configuration OK`; REALITY проверен с поддерживаемыми для него транспортами RAW/XHTTP/gRPC).
+**Проверено:** release-сборка `1.0.12` собрана Gradle 8.9 + JDK 17 + Android SDK 35 (`BUILD SUCCESSFUL`) и подписана release-keystore; APK проверен `apksigner verify` (схема v2, подписант `CN=teiker`) и `aapt2 dump badging` (`com.teiker.vpn`, versionCode `13`, versionName `1.0.12`, native-code `arm64-v8a`, размер ~54,7 МБ). Готовый файл приложен к релизу `v1.0.12`. Конфиг Xray проверен реальным `xray run -test` версии 26.12.31 (полный конфиг с tun/dns/routing и аутбаундом VLESS+XHTTP/TLS в новом плоском формате — `Configuration OK`).
 
 ### Ядро туннеля
 
@@ -151,6 +151,7 @@ teiker-vpn/
 
 ### Если что-то не работает
 
+- **Ключ из подписки не подключался, хотя в других клиентах (Incy, Happ) работает** — в 1.0.12 приложение, как Happ/Incy/v2rayNG, сохраняет исходный Xray-аутбаунд из подписки целиком (`params.rawOutbound`) и строит конфиг прямо из него: все параметры панели (path, host, mode, extra, alpn, fingerprint, flow и т.д.) сохраняются без потерь. Старый формат Xray (`settings.vnext` / `settings.servers`) переводится в новый плоский формат, `security` при необходимости выводится из `tlsSettings`/`realitySettings`. На вкладке «Ключи» появилась кнопка **«Обновить подписку»**, а при подключении сохранённый ключ без `rawOutbound` автоматически обновляется из последней подписки (ошибка обновления подключению не мешает).
 - **Ошибка Xray «common/xudp: xray.xudp.basekey: invalid value (BaseKey must be 32 bytes)»** — исправлено в 1.0.11: Xray принимает ключ XUDP только как base64url без паддинга от ровно 32 байт (`base64.RawURLEncoding`). В 1.0.9–1.0.10 сохранялись 32 hex-символа (в base64url это 24 байта), и ядро не стартовало. Теперь ключ генерируется как base64url(SecureRandom 32 байта), а невалидный старый ключ из SharedPreferences перегенерируется автоматически. Проверено на `xray run -test`/исходниках Xray-core `common/xudp/xudp.go`.
 - **Ошибка Xray «vless without TLS or other encryption is prohibited unless the server address is a private IP or domain»** — исправлено в 1.0.10: в `streamSettings` не хватало поля `"security": "tls"` / `"security": "reality"`. Xray включает TLS только по этому полю (одного `tlsSettings` мало), и без него считал VLESS незашифрованным и отклонял конфиг. Теперь `security` выставляется вместе с `tlsSettings`/`realitySettings`, конфиг проверен `xray run -test` 26.12.31 на реальном домене ключа.
 - **Ключ с транспортом XHTTP (xhttp/tls) не работал** — исправлено в 1.0.9: ядро sing-box (libbox 1.14.12) не поддерживает XHTTP (`unknown transport type: xhttp`) — в его конфиге транспорт просто отбрасывался, и VLESS шёл поверх обычного TCP/TLS, чего сервер не понимает. Ядро заменено на Xray-core (`AndroidLibXrayLite` v26.12.31), конфиг собирается в `XrayConfig.kt` (XHTTP, REALITY, WS, gRPC, HTTP/2, HTTPUpgrade, VMess, Trojan, Shadowsocks) и проверен `xray run -test` 26.12.31.

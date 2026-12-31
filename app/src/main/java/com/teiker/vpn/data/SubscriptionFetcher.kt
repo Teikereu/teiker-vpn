@@ -33,7 +33,18 @@ object SubscriptionFetcher {
 
     private const val PREFS = "teiker_subscription"
     private const val KEY_HWID = "hwid"
+    private const val KEY_SUB_URL = "sub_url"
     private const val USER_AGENT = "Happ/2.15.0"
+
+    /** Запоминает ссылку на последнюю загруженную подписку (для кнопки «Обновить подписку»). */
+    fun rememberUrl(context: Context, url: String) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_SUB_URL, url).apply()
+    }
+
+    fun lastUrl(context: Context): String? =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_SUB_URL, null)?.takeIf { it.isNotBlank() }
 
     /** Постоянный HWID приложения (генерируется один раз и хранится в SharedPreferences). */
     fun deviceHwid(context: Context): String {

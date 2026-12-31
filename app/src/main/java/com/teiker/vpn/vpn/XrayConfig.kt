@@ -104,6 +104,13 @@ object XrayConfig {
         JSONObject().put("type", "field").put("outboundTag", outbound)
 
     private fun proxyOutbound(p: VpnProfile): JSONObject {
+        // Сначала пробуем исходный аутбаунд из подписки (как Happ/Incy/v2rayNG):
+        // он приходит готовым Xray JSON и содержит все параметры панели без потерь.
+        p.params["rawOutbound"]?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { return proxyOutboundFromRaw(raw) }
+        }
+
+        // Запасной путь для ключей-ссылок (vless://…): собираем аутбаунд из полей профиля.
         // Xray 26.x: плоский формат settings («address», «port», … прямо в settings);
         // старые settings.vnext / settings.servers удалены и отклоняются ядром.
         val o = JSONObject().put("tag", "proxy")
@@ -151,6 +158,87 @@ object XrayConfig {
         }
         o.put("streamSettings", streamSettings(p))
         return o
+    }
+
+    /**
+     * Аутбаунд из подписки «как есть» с переводом старого формата Xray (<26) в новый:
+     *  - settings.vnext / settings.servers → плоские поля settings (address, port, id, …);
+     *  - streamSettings.network: h2 → http, splithttp → xhttp;
+     *  - security: если поле отсутствует, выводим из наличия tlsSettings / realitySettings
+     *    (иначе Xray считает VLESS незашифрованным и отклоняет конфиг).
+     */
+    private fun proxyOutboundFromRaw(raw: String): JSONObject {
+        val src = JSONObject(raw)
+        val proto = src.optString("protocol").lowercase().ifBlank { "vless" }
+        val o = JSONObject()
+            .put("tag", "proxy")
+            .put("protocol", proto)
+
+        val settingsSrc = src.optJSONObject("settings") ?: JSONObject()
+        val flat = JSONObject()
+        when (proto) {
+            "vless", "vmess" -> {
+                val vnext = settingsSrc.optJSONArray("vnext")?.optJSONObject(0)
+                if (vnext != null) {
+                    flat.put("address", vnext.optString("address"))
+                    flat.put("port", vnext.optInt("port"))
+                    vnext.optJSONArray("users")?.optJSONObject(0)?.let { user ->
+                        val keys = user.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            flat.put(k, user.opt(k))
+                        }
+                    }
+                } else {
+                    copyAll(settingsSrc, flat)
+                }
+            }
+            "trojan", "shadowsocks" -> {
+                val srv = settingsSrc.optJSONArray("servers")?.optJSONObject(0)
+                if (srv != null) {
+                    copyAll(srv, flat)
+                } else {
+                    copyAll(settingsSrc, flat)
+                }
+            }
+            else -> copyAll(settingsSrc, flat)
+        }
+        o.put("settings", flat)
+
+        val stream = src.optJSONObject("streamSettings")?.let { JSONObject(it.toString()) } ?: JSONObject()
+        o.put("streamSettings", normalizeRawStreamSettings(stream, proto, flat))
+        return o
+    }
+
+    private fun copyAll(from: JSONObject, to: JSONObject) {
+        val keys = from.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            to.put(k, from.opt(k))
+        }
+    }
+
+    private fun normalizeRawStreamSettings(s: JSONObject, proto: String, flatSettings: JSONObject): JSONObject {
+        val net = s.optString("network", "tcp").ifBlank { "tcp" }
+        s.put(
+            "network",
+            when (net.lowercase()) {
+                "h2" -> "http"
+                "splithttp" -> "xhttp"
+                else -> net
+            }
+        )
+        var sec = s.optString("security", "").lowercase()
+        if (sec.isBlank()) {
+            sec = when {
+                s.has("realitySettings") -> "reality"
+                s.has("tlsSettings") -> "tls"
+                else -> ""
+            }
+        }
+        if (sec.isNotBlank()) s.put("security", sec)
+        if (proto == "vless" && !flatSettings.has("encryption")) flatSettings.put("encryption", "none")
+        return s
     }
 
     private fun streamSettings(p: VpnProfile): JSONObject {

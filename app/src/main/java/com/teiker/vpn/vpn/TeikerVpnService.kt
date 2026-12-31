@@ -14,6 +14,9 @@ import com.teiker.vpn.MainActivity
 import com.teiker.vpn.R
 import com.teiker.vpn.data.ProfileStore
 import com.teiker.vpn.data.RoutingMode
+import com.teiker.vpn.data.SubscriptionFetcher
+import com.teiker.vpn.data.SubscriptionParser
+import com.teiker.vpn.data.VpnProfile
 
 /**
  * VPN-сервис teiker на ядре Xray-core (libv2ray / AndroidLibXrayLite).
@@ -88,8 +91,9 @@ class TeikerVpnService : VpnService() {
 
         // Поднятие туннеля и старт Xray — в фоновом потоке, чтобы не блокировать main.
         Thread({
+            val useProfile = refreshProfileFromSubscriptionIfNeeded(profile)
             val started = try {
-                eng.start(this, profile, includePackages, excludePackages)
+                eng.start(this, useProfile, includePackages, excludePackages)
             } catch (t: Throwable) {
                 EngineLog.append(this, "ошибка запуска: ${t.javaClass.simpleName}: ${t.message}")
                 starting = false
@@ -124,6 +128,35 @@ class TeikerVpnService : VpnService() {
 
     private fun runOnService(block: () -> Unit) {
         android.os.Handler(mainLooper).post(block)
+    }
+
+    /**
+     * Если выбранный ключ из подписки сохранён старой версией без исходного Xray-аутбаунда
+     * (rawOutbound), тихо перезагружаем подписку и подхватываем свежие параметры сервера
+     * (path, host, mode и т.д.). Ошибка обновления не мешает подключению — пробуем как есть.
+     */
+    private fun refreshProfileFromSubscriptionIfNeeded(profile: VpnProfile): VpnProfile {
+        if (!profile.params["rawOutbound"].isNullOrBlank()) return profile
+        val url = SubscriptionFetcher.lastUrl(this) ?: return profile
+        return try {
+            val resp = SubscriptionFetcher.fetch(this, url)
+            val parsed = SubscriptionParser.parse(resp.body)
+            if (parsed.profiles.isEmpty()) {
+                val why = parsed.notices.joinToString("; ").ifBlank {
+                    if (resp.hwidMaxDevicesReached) "достигнут лимит устройств" else "пустой ответ"
+                }
+                EngineLog.append(this, "обновление подписки: серверов нет ($why)")
+                return profile
+            }
+            val store = ProfileStore.get(this)
+            store.mergeProfiles(parsed.profiles)
+            EngineLog.append(this, "обновление подписки: получено серверов ${parsed.profiles.size}")
+            val active = store.activeProfile()
+            if (active != null && active.id == profile.id) active else profile
+        } catch (t: Throwable) {
+            EngineLog.append(this, "обновление подписки не удалось: ${t.message ?: t.javaClass.simpleName}")
+            profile
+        }
     }
 
     /** Абсолютный путь к файлу ошибок Xray (поле log.error конфига). */

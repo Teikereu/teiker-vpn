@@ -129,6 +129,10 @@ object JsonSubscriptionParser {
         params["type"] = network
         params["security"] = security
         if (flow.isNotBlank()) params["flow"] = flow
+        // Исходный аутбаунд Xray из подписки целиком (settings + streamSettings).
+        // Xray-ядро собирает конфиг прямо из него — так же, как Happ/Incy/v2rayNG,
+        // и ни один параметр панели (path, host, mode, extra, alpn, fp и т.д.) не теряется.
+        params["rawOutbound"] = ob.toString()
 
         var sni = host
         if (security == "reality") {

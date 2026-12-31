@@ -24,11 +24,15 @@ object EngineLog {
 
     fun xrayErrorFile(context: Context): File = File(context.applicationContext.filesDir, XRAY_ERROR_FILE)
 
-    /** Начинает новую сессию журнала: очищает оба файла и пишет заголовок. */
+    /** Начинает новую сессию журнала: добавляет заголовок и очищает файл ошибок Xray. */
     fun startSession(context: Context, header: String) {
         synchronized(this) {
             runCatching {
-                file(context).writeText(header + "\n")
+                val f = file(context)
+                if (f.exists() && f.length() > MAX_BYTES) {
+                    f.writeText(f.readText().takeLast(KEEP_CHARS))
+                }
+                f.appendText("\n" + header + "\n")
                 xrayErrorFile(context).writeText("")
             }
         }
