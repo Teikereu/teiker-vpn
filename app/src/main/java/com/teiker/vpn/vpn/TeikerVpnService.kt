@@ -170,11 +170,18 @@ class TeikerVpnService : VpnService() {
         if (dns.isEmpty()) dns.add("1.1.1.1")
         dns.forEach { server -> runCatching { builder.addDnsServer(server) } }
 
-        // Раздельный трафик по приложениям
-        includePackages.forEach { pkg -> runCatching { builder.addAllowedApplication(pkg) } }
-        excludePackages.forEach { pkg -> runCatching { builder.addDisallowedApplication(pkg) } }
-        // Само приложение никогда не заворачиваем в собственный туннель.
-        runCatching { builder.addDisallowedApplication(packageName) }
+        // Раздельный трафик по приложениям. VpnService.Builder запрещает смешивать
+        // addAllowedApplication и addDisallowedApplication (бросает исключение), поэтому режимы
+        // взаимоисключающие:
+        //  - «только выбранные» — в туннель идут лишь они, остальные (и сам teiker) мимо;
+        //  - «все, кроме выбранных» — исключаем выбранные и само приложение.
+        if (includePackages.isNotEmpty()) {
+            includePackages.forEach { pkg -> runCatching { builder.addAllowedApplication(pkg) } }
+        } else {
+            excludePackages.forEach { pkg -> runCatching { builder.addDisallowedApplication(pkg) } }
+            // Само приложение никогда не заворачиваем в собственный туннель.
+            runCatching { builder.addDisallowedApplication(packageName) }
+        }
 
         val pfd = builder.establish() ?: throw IllegalStateException("Android не разрешил создать VPN-интерфейс")
         tunFd = pfd

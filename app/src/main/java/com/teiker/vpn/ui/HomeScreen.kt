@@ -2,6 +2,9 @@ package com.teiker.vpn.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.net.TrafficStats
 import android.net.VpnService
@@ -80,6 +83,7 @@ import com.teiker.vpn.ui.theme.TextPrimary
 import com.teiker.vpn.ui.theme.TextSecondary
 import com.teiker.vpn.ui.theme.Warning
 import com.teiker.vpn.update.UpdateManager
+import com.teiker.vpn.vpn.EngineLog
 import com.teiker.vpn.vpn.VpnController
 import com.teiker.vpn.vpn.VpnState
 import kotlinx.coroutines.delay
@@ -157,6 +161,15 @@ fun HomeScreen(onOpenKeys: () -> Unit) {
     }
 
     val elapsed = if (connected) (nowMs - state.connectedAt).coerceAtLeast(0) else 0L
+
+    // Хвост журнала ядра для диагностики на устройстве.
+    var logText by remember { mutableStateOf("") }
+    LaunchedEffect(state.state) {
+        while (true) {
+            logText = if (state.state == VpnState.DISCONNECTED) "" else EngineLog.read(context, 1500)
+            delay(2000)
+        }
+    }
 
     Column(
         Modifier
@@ -267,7 +280,47 @@ fun HomeScreen(onOpenKeys: () -> Unit) {
             )
         }
 
+        if (logText.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            LogCard(context, logText)
+        }
+
         Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun LogCard(context: Context, text: String) {
+    val shape = RoundedCornerShape(16.dp)
+    Card(
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = CardBg),
+        modifier = Modifier.fillMaxWidth().border(1.dp, StrokeColor, shape)
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(
+                "ЖУРНАЛ ЯДРА",
+                color = TextSecondary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.sp
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = text,
+                color = TextSecondary,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+                maxLines = 30,
+                overflow = TextOverflow.Ellipsis
+            )
+            TextButton(onClick = {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText("teiker log", text))
+            }) {
+                Text("Скопировать журнал", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+        }
     }
 }
 

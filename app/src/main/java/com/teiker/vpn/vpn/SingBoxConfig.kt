@@ -19,7 +19,9 @@ object SingBoxConfig {
 
     fun build(profile: VpnProfile): String {
         val root = JSONObject()
-        root.put("log", JSONObject().put("level", "warn").put("timestamp", true))
+        // level=info: в журнал (карточка «Журнал ядра» на главной) попадают подключения и ошибки
+        // исходящих — без этого при «подключено, но не работает» не видно, что происходит.
+        root.put("log", JSONObject().put("level", "info").put("timestamp", true))
 
         root.put(
             "dns",

@@ -4,7 +4,12 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Process
 import android.system.OsConstants
 import android.util.Log
 import com.teiker.vpn.BuildConfig
@@ -32,6 +37,7 @@ import io.nekohasekai.libbox.TunOptions
 import io.nekohasekai.libbox.WIFIState
 import java.io.File
 import java.net.Inet6Address
+import java.net.InetSocketAddress
 import java.net.InterfaceAddress
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -97,18 +103,25 @@ object SingBoxEngine : TunnelEngine {
             }
             server.start()
             commandServer = server
+            EngineLog.append(
+                svc,
+                "===== teiker ${BuildConfig.VERSION_NAME}: запуск, ключ «${profile.name}» (${profile.protocol} ${profile.host}:${profile.port}, ${profile.transport}/${profile.security}) ====="
+            )
+            EngineLog.start(svc)
             val config = SingBoxConfig.build(profile)
             server.startOrReloadService(config, OverrideOptions())
             true
         } catch (t: Throwable) {
             Log.e(TAG, "start failed", t)
             lastError = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+            EngineLog.append(svc, "ошибка запуска ядра: ${t.javaClass.simpleName}: ${t.message}")
             stop()
             false
         }
     }
 
     override fun stop() {
+        EngineLog.stop()
         val server = commandServer
         commandServer = null
         if (server != null) {
@@ -162,8 +175,11 @@ object SingBoxEngine : TunnelEngine {
     /** Мост между sing-box и Android: TUN, защита сокетов, отслеживание сети по умолчанию. */
     private class PlatformImpl : PlatformInterface {
 
+        private var monitorThread: HandlerThread? = null
         private var monitorCallback: ConnectivityManager.NetworkCallback? = null
-        private var currentListener: InterfaceUpdateListener? = null
+
+        @Volatile
+        private var defaultNetwork: Network? = null
 
         private fun cm(): ConnectivityManager? = SingBoxEngine.connectivity()
 
@@ -178,77 +194,130 @@ object SingBoxEngine : TunnelEngine {
 
         override fun usePlatformAutoDetectInterfaceControl(): Boolean = true
 
+        /** Сеть — наш собственный VPN-интерфейс (или о ней ещё нет данных). */
+        private fun isVpn(manager: ConnectivityManager, network: Network): Boolean {
+            val caps = runCatching { manager.getNetworkCapabilities(network) }.getOrNull() ?: return true
+            return caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        }
+
+        /**
+         * Монитор сети по умолчанию.
+         *
+         * ГЛАВНАЯ ЛОВУШКА Android 9+: registerDefaultNetworkCallback отдаёт приложению
+         * и VPN-интерфейс (см. sing-box-for-android DefaultNetworkListener). Если сообщить
+         * ядру tun0 как default interface, auto_detect_interface привяжет к нему исходящие
+         * сокеты sing-box — пакеты уйдут обратно в TUN, и получится «подключено, но трафика нет».
+         * Поэтому:
+         *  - на Android 9+ подписываемся через requestNetwork / registerBestMatchingNetworkCallback,
+         *    которые возвращают только сеть по умолчанию, а не все подходящие;
+         *  - VPN-сети игнорируем в колбэках;
+         *  - при потере сети сбрасываем интерфейс, только если потеряна именно наша сеть.
+         */
         override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
             stopMonitor()
-            currentListener = listener
             val manager = cm() ?: return
 
-            // Сразу сообщаем ядру текущий интерфейс сети по умолчанию — не ждём колбэка.
-            // Без этого (или без разрешения ACCESS_NETWORK_STATE, когда ConnectivityManager
-            // бросает SecurityException) sing-box не знает, к какому интерфейсу привязывать
-            // исходящие сокеты, и подключение есть, а трафик не идёт.
-            reportCurrentInterface(manager, listener)
+            val initial = runCatching { manager.activeNetwork }.getOrNull()?.takeUnless { isVpn(manager, it) }
+            defaultNetwork = initial
+            reportCurrentInterface(manager, listener, initial)
+
+            val thread = HandlerThread("teiker-net").apply { start() }
+            val handler = Handler(thread.looper)
+            monitorThread = thread
 
             val callback = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    reportNetwork(manager, network, listener)
+                    if (isVpn(manager, network)) return
+                    defaultNetwork = network
+                    reportNetwork(manager, network, listener, retry = true)
                 }
 
                 override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-                    reportNetwork(manager, network, listener)
+                    if (isVpn(manager, network)) return
+                    if (defaultNetwork == null || defaultNetwork == network) {
+                        defaultNetwork = network
+                        reportNetwork(manager, network, listener, retry = true)
+                    }
                 }
 
                 override fun onLost(network: Network) {
-                    runCatching { listener.updateDefaultInterface("", -1, false, false) }
+                    if (defaultNetwork != network) return
+                    defaultNetwork = null
+                    reportCurrentInterface(manager, listener, null)
                 }
             }
             monitorCallback = callback
-            runCatching { manager.registerDefaultNetworkCallback(callback) }
+
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
+                .build()
+            runCatching {
+                when {
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                        manager.registerBestMatchingNetworkCallback(request, callback, handler)
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ->
+                        manager.requestNetwork(request, callback, handler)
+                    else ->
+                        manager.registerDefaultNetworkCallback(callback, handler)
+                }
+            }.onFailure { t -> Log.w(TAG, "network monitor register failed", t) }
         }
 
         override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
-            currentListener = null
             stopMonitor()
         }
 
         fun stopMonitor() {
-            currentListener = null
-            val cb = monitorCallback ?: return
+            val cb = monitorCallback
             monitorCallback = null
-            cm()?.let { manager -> runCatching { manager.unregisterNetworkCallback(cb) } }
+            defaultNetwork = null
+            if (cb != null) {
+                cm()?.let { manager -> runCatching { manager.unregisterNetworkCallback(cb) } }
+            }
+            val thread = monitorThread
+            monitorThread = null
+            runCatching { thread?.quitSafely() }
         }
 
-        private fun reportCurrentInterface(manager: ConnectivityManager, listener: InterfaceUpdateListener) {
-            runCatching {
-                val active = manager.activeNetwork
-                if (active != null) {
-                    val caps = manager.getNetworkCapabilities(active)
-                    if (caps == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
-                        if (reportNetwork(manager, active, listener)) return
-                    }
-                }
-                // Запасной вариант: ищем любую не-VPN сеть с интернетом.
-                for (network in manager.allNetworks) {
-                    val caps = manager.getNetworkCapabilities(network) ?: continue
-                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
-                    if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
-                        if (reportNetwork(manager, network, listener)) return
-                    }
-                }
-                runCatching { listener.updateDefaultInterface("", -1, false, false) }
+        private fun reportCurrentInterface(manager: ConnectivityManager, listener: InterfaceUpdateListener, preferred: Network?) {
+            if (preferred != null && reportNetwork(manager, preferred, listener, retry = false)) return
+            val networks = runCatching { manager.allNetworks }.getOrNull().orEmpty()
+            for (network in networks) {
+                if (isVpn(manager, network)) continue
+                val caps = runCatching { manager.getNetworkCapabilities(network) }.getOrNull() ?: continue
+                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue
+                if (reportNetwork(manager, network, listener, retry = false)) return
             }
+            runCatching { listener.updateDefaultInterface("", -1, false, false) }
         }
 
-        private fun reportNetwork(manager: ConnectivityManager, network: Network, listener: InterfaceUpdateListener): Boolean {
-            return try {
-                val lp = manager.getLinkProperties(network) ?: return false
-                val name = lp.interfaceName ?: return false
-                val index = java.net.NetworkInterface.getByName(name)?.index ?: return false
-                listener.updateDefaultInterface(name, index, false, false)
-                true
-            } catch (t: Throwable) {
-                false
+        private fun reportNetwork(
+            manager: ConnectivityManager,
+            network: Network,
+            listener: InterfaceUpdateListener,
+            retry: Boolean
+        ): Boolean {
+            val attempts = if (retry) 10 else 1
+            for (attempt in 0 until attempts) {
+                var ok = false
+                try {
+                    val lp = manager.getLinkProperties(network)
+                    val name = lp?.interfaceName
+                    if (name != null) {
+                        val index = java.net.NetworkInterface.getByName(name)?.index
+                        if (index != null) {
+                            listener.updateDefaultInterface(name, index, false, false)
+                            ok = true
+                        }
+                    }
+                } catch (t: Throwable) {
+                    ok = false
+                }
+                if (ok) return true
+                if (attempt + 1 < attempts) runCatching { Thread.sleep(100) }
             }
+            return false
         }
 
         /**
@@ -352,7 +421,25 @@ object SingBoxEngine : TunnelEngine {
             destinationAddress: String,
             destinationPort: Int
         ): ConnectionOwner {
-            throw Exception("connection owner not found")
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                throw Exception("connection owner not found")
+            }
+            val manager = cm() ?: throw Exception("connection owner not found")
+            val uid = manager.getConnectionOwnerUid(
+                ipProtocol,
+                InetSocketAddress(sourceAddress, sourcePort),
+                InetSocketAddress(destinationAddress, destinationPort)
+            )
+            if (uid == Process.INVALID_UID) throw Exception("connection owner not found")
+            val packages = runCatching {
+                SingBoxEngine.service?.packageManager?.getPackagesForUid(uid)?.toList().orEmpty()
+            }.getOrDefault(emptyList())
+            val owner = ConnectionOwner()
+            owner.userId = uid
+            owner.userName = packages.firstOrNull().orEmpty()
+            owner.processPath = ""
+            owner.setAndroidPackageNames(StringIteratorImpl(packages))
+            return owner
         }
     }
 }
