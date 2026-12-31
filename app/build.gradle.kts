@@ -12,8 +12,8 @@ android {
         applicationId = "com.teiker.vpn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.0.6"
+        versionCode = 8
+        versionName = "1.0.7"
 
         ndk {
             // libbox.aar весит ~80 МБ на ABI: в APK кладём только arm64-v8a (все современные телефоны),

@@ -12,7 +12,8 @@ import org.json.JSONObject
  * Особенности формата 1.12+:
  *  - DNS-серверы описаны объектами с полем type: {"type":"udp","tag":"remote","server":"1.1.1.1","detour":"proxy"};
  *  - правила маршрута используют action: "sniff", "hijack-dns";
- *  - домен сервера прокси резолвится через DNS-сервер "local" (domain_resolver), чтобы не было петли.
+ *  - домен сервера прокси резолвится через DNS-сервер "local" (domain_resolver), чтобы не было петли;
+ *  - в route обязателен default_domain_resolver (в 1.14.0 без него конфиг отклоняется).
  */
 object SingBoxConfig {
 
@@ -49,6 +50,10 @@ object SingBoxConfig {
             "route",
             JSONObject()
                 .put("auto_detect_interface", true)
+                // sing-box 1.14: без этого поля (или domain_resolver в каждом dial-поле)
+                // конфиг отклоняется с FATAL "missing route.default_domain_resolver" и
+                // сервис не стартует. Резолвим домены через системный DNS (local).
+                .put("default_domain_resolver", "local")
                 .put("final", "proxy")
                 .put(
                     "rules",
