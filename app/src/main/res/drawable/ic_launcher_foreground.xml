@@ -58,8 +58,42 @@
         </aapt:attr>
     </path>
 
-    <!-- Сигнальная точка в разрыве кольца -->
+    <!-- Новогодний акцент: снежная шапка на перекладине T -->
     <path
-        android:pathData="M54,23 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"
-        android:fillColor="#FF22D3EE" />
+        android:pathData="M42.8,38.8 h21.4 a3,3 0 0 1 0,6 h-21.4 a3,3 0 0 1 0,-6 z"
+        android:fillColor="#FFF2F8FF" />
+    <path
+        android:pathData="M45.2,45.6 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0"
+        android:fillColor="#FFF2F8FF" />
+    <path
+        android:pathData="M54,46.4 m-2.4,0 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0"
+        android:fillColor="#FFF2F8FF" />
+    <path
+        android:pathData="M62.8,45.6 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0"
+        android:fillColor="#FFF2F8FF" />
+
+    <!-- Золотая звезда в разрыве кольца -->
+    <path
+        android:pathData="M54,15.8 L55.53,19.9 L59.9,20.08 L56.47,22.8 L57.64,27.02 L54,24.6 L50.36,27.02 L51.53,22.8 L48.1,20.08 L52.47,19.9 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="50"
+                android:startY="15"
+                android:endX="58"
+                android:endY="28">
+                <item android:offset="0" android:color="#FFFFF4C2" />
+                <item android:offset="0.5" android:color="#FFFFD166" />
+                <item android:offset="1" android:color="#FFF5A524" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Снежинки -->
+    <path android:pathData="M30,70 m-1.8,0 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0" android:fillColor="#E6EAF4FF" />
+    <path android:pathData="M76,42 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0" android:fillColor="#B3EAF4FF" />
+    <path android:pathData="M79,70 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" android:fillColor="#CCEAF4FF" />
+    <path android:pathData="M27,40 m-1.4,0 a1.4,1.4 0 1,0 2.8,0 a1.4,1.4 0 1,0 -2.8,0" android:fillColor="#99EAF4FF" />
+    <path android:pathData="M70,80 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0" android:fillColor="#BFEAF4FF" />
+    <path android:pathData="M37,28 m-1.3,0 a1.3,1.3 0 1,0 2.6,0 a1.3,1.3 0 1,0 -2.6,0" android:fillColor="#A6EAF4FF" />
 </vector>

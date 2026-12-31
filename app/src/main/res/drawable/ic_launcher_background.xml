@@ -16,7 +16,7 @@
                 android:endY="108">
                 <item android:offset="0" android:color="#FF0D1840" />
                 <item android:offset="0.55" android:color="#FF070B1A" />
-                <item android:offset="1" android:color="#FF140B30" />
+                <item android:offset="1" android:color="#FF1A0C2E" />
             </gradient>
         </aapt:attr>
     </path>
@@ -48,4 +48,26 @@
             </gradient>
         </aapt:attr>
     </path>
+
+    <!-- Золотое новогоднее свечение снизу справа -->
+    <path android:pathData="M94,104 m-58,0 a58,58 0 1,0 116,0 a58,58 0 1,0 -116,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="94"
+                android:centerY="104"
+                android:gradientRadius="58">
+                <item android:offset="0" android:color="#55F5A524" />
+                <item android:offset="1" android:color="#00F5A524" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Снежинки на фоне -->
+    <path android:pathData="M20,24 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" android:fillColor="#40EAF4FF" />
+    <path android:pathData="M88,38 m-1.6,0 a1.6,1.6 0 1,0 3.2,0 a1.6,1.6 0 1,0 -3.2,0" android:fillColor="#33EAF4FF" />
+    <path android:pathData="M34,92 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" android:fillColor="#3DEAF4FF" />
+    <path android:pathData="M68,96 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0" android:fillColor="#33EAF4FF" />
+    <path android:pathData="M10,64 m-1.4,0 a1.4,1.4 0 1,0 2.8,0 a1.4,1.4 0 1,0 -2.8,0" android:fillColor="#2EEAF4FF" />
+    <path android:pathData="M96,66 m-1.8,0 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0" android:fillColor="#40EAF4FF" />
 </vector>

@@ -27,3 +27,11 @@ val BrandGradient = listOf(Color(0xFF22D3EE), Color(0xFF5B8CFF), Color(0xFF8B5CF
 val OnlineGradient = listOf(Color(0xFF22D3EE), Color(0xFF34D399))
 val IdleGradient = listOf(Color(0xFF8B5CFF), Color(0xFF5B8CFF))
 val WarmGradient = listOf(Color(0xFFFBBF24), Color(0xFFF87171))
+
+// Новогодние акценты (зимний сезон): золото, снег, гирлянда.
+val Gold = Color(0xFFFFD166)
+val GoldDeep = Color(0xFFF5A524)
+val Flare = Color(0xFFFF9AA2)
+val Snow = Color(0xFFEAF4FF)
+val FestiveGradient = listOf(Color(0xFFFFE9A8), Gold, Flare)
+val HolidayBackgroundGradient = listOf(Color(0xFFFFE9A8), Gold, Color(0xFFFF9AA2), AccentCyan)

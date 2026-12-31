@@ -1,40 +1,67 @@
 package com.teiker.vpn.ui
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.teiker.vpn.BuildConfig
-import com.teiker.vpn.ui.theme.Accent
+import com.teiker.vpn.ui.theme.AccentCyan
+import com.teiker.vpn.ui.theme.AccentViolet
+import com.teiker.vpn.ui.theme.BrandGradient
 import com.teiker.vpn.ui.theme.CardBg
 import com.teiker.vpn.ui.theme.Danger
+import com.teiker.vpn.ui.theme.FestiveGradient
+import com.teiker.vpn.ui.theme.Gold
 import com.teiker.vpn.ui.theme.StrokeColor
-import com.teiker.vpn.ui.theme.Success
+import com.teiker.vpn.ui.theme.StrokeSoft
+import com.teiker.vpn.ui.theme.TextMuted
 import com.teiker.vpn.ui.theme.TextPrimary
 import com.teiker.vpn.ui.theme.TextSecondary
 import com.teiker.vpn.update.ApkInstaller
@@ -42,8 +69,12 @@ import com.teiker.vpn.update.UpdateManager
 import com.teiker.vpn.update.UpdateState
 
 /**
- * Все диалоги обновлений. Показываются поверх любого экрана:
+ * Все окна обновлений. Показываются поверх любого экрана:
  * доступно обновление → загрузка с прогрессом → разрешение на установку → системное подтверждение.
+ *
+ * Окна собственные (Dialog с usePlatformDefaultWidth = false), а не системный AlertDialog:
+ * единая стеклянная карточка с золотой новогодней рамкой, шапкой «Что нового», прокручиваемым
+ * списком изменений (заголовки и пункты с маркерами, **жирный** текст) и крупными кнопками.
  */
 @Composable
 fun UpdateDialogs() {
@@ -60,259 +91,412 @@ fun UpdateDialogs() {
     }
 
     when (val s = state) {
-        is UpdateState.Available -> UpdateAvailableDialog(s, context)
-        is UpdateState.Downloading -> UpdateDownloadingDialog(s)
-        is UpdateState.NeedPermission -> UpdatePermissionDialog(context)
-        is UpdateState.Installing -> UpdateInstallingDialog()
-        is UpdateState.UpToDate -> if (s.manual) UpdateUpToDateDialog { UpdateManager.dismiss() }
-        is UpdateState.Error -> UpdateErrorDialog(s.message, context)
-        is UpdateState.Installed -> UpdateInstalledDialog { UpdateManager.dismiss() }
+        is UpdateState.Available -> AvailableDialog(s, context)
+        is UpdateState.Downloading -> DownloadingDialog(s)
+        is UpdateState.NeedPermission -> PermissionDialog(context)
+        is UpdateState.Installing -> InstallingDialog()
+        is UpdateState.UpToDate -> if (s.manual) UpToDateDialog { UpdateManager.dismiss() }
+        is UpdateState.Error -> ErrorDialog(s.message, context)
+        is UpdateState.Installed -> InstalledDialog { UpdateManager.dismiss() }
         UpdateState.Idle, UpdateState.Checking -> Unit
     }
 }
 
+// ---------- Каркас окна ----------
+
 @Composable
-private fun UpdateAvailableDialog(s: UpdateState.Available, context: Context) {
-    AlertDialog(
-        onDismissRequest = { UpdateManager.skip(context, s.info) },
-        containerColor = CardBg,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Column {
-                Text(
-                    "ДОСТУПНО ОБНОВЛЕНИЕ",
-                    color = Accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.sp
+private fun TeikerDialog(
+    onDismissRequest: () -> Unit,
+    dismissable: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Dialog(
+        onDismissRequest = { if (dismissable) onDismissRequest() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        val shape = RoundedCornerShape(30.dp)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .clip(shape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF121C3A), Color(0xFF0A1022), Color(0xFF070B18))
+                    )
                 )
-                Spacer(Modifier.height(4.dp))
+                .border(
+                    1.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            Gold.copy(alpha = 0.85f),
+                            AccentCyan.copy(alpha = 0.45f),
+                            AccentViolet.copy(alpha = 0.85f)
+                        )
+                    ),
+                    shape
+                )
+                .padding(horizontal = 20.dp, vertical = 22.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
+private fun DialogHeader(kicker: String, title: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(54.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(Gold.copy(alpha = 0.28f), AccentViolet.copy(alpha = 0.24f))
+                    )
+                )
+                .border(1.dp, Gold.copy(alpha = 0.55f), RoundedCornerShape(18.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            BrandMark(36.dp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Star, contentDescription = null, tint = Gold, modifier = Modifier.size(12.dp))
+                Spacer(Modifier.width(5.dp))
                 Text(
-                    "TeikerVPN ${s.info.version}",
-                    color = TextPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    kicker.uppercase(),
+                    color = Gold,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.4.sp
                 )
             }
-        },
-        text = {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                title,
+                style = TextStyle(
+                    brush = Brush.linearGradient(BrandGradient),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.4).sp
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun DialogDivider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(
+                Brush.horizontalGradient(
+                    listOf(Color.Transparent, Gold.copy(alpha = 0.5f), AccentCyan.copy(alpha = 0.5f), Color.Transparent)
+                )
+            )
+    )
+}
+
+@Composable
+private fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        modifier
+            .height(54.dp)
+            .clip(shape)
+            .background(CardBg.copy(alpha = 0.7f))
+            .border(1.dp, StrokeSoft, shape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = TextSecondary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+    }
+}
+
+// ---------- «Что нового» ----------
+
+private sealed interface Note {
+    data class Heading(val text: String) : Note
+    data class Bullet(val text: String) : Note
+    data class Paragraph(val text: String) : Note
+}
+
+/** Разбирает заметки релиза (Markdown-подобный текст GitHub) в список заголовков, пунктов и абзацев. */
+private fun parseNotes(raw: String): List<Note> {
+    val out = ArrayList<Note>()
+    for (rawLine in raw.lineSequence()) {
+        val t = rawLine.trim()
+        if (t.isEmpty()) continue
+        when {
+            t.startsWith("#") -> out.add(Note.Heading(t.trimStart('#').trim()))
+            t.startsWith("- ") || t.startsWith("* ") || t.startsWith("• ") ->
+                out.add(Note.Bullet(t.substring(2).trim()))
+            else -> out.add(Note.Paragraph(t))
+        }
+        if (out.size >= 80) break
+    }
+    return out
+}
+
+/** Лёгкая разметка внутри строки: **жирный** текст и удаление `кода`. */
+private fun markdownBold(raw: String): AnnotatedString = buildAnnotatedString {
+    val clean = raw.replace("`", "")
+    clean.split("**").forEachIndexed { index, part ->
+        if (index % 2 == 1) {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = TextPrimary)) { append(part) }
+        } else {
+            append(part)
+        }
+    }
+}
+
+@Composable
+private fun AvailableDialog(s: UpdateState.Available, context: Context) {
+    val notes = remember(s.info.notes) { parseNotes(s.info.notes) }
+
+    TeikerDialog(onDismissRequest = { UpdateManager.skip(context, s.info) }) {
+        DialogHeader(kicker = "Что нового", title = "TeikerVPN ${s.info.version}")
+
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Pill("v${BuildConfig.VERSION_NAME} → v${s.info.version}", Gold, icon = Icons.Rounded.Star)
+            if (s.info.apkSize > 0) Pill(formatBytes(s.info.apkSize), AccentCyan)
+        }
+
+        Spacer(Modifier.height(14.dp))
+        DialogDivider()
+        Spacer(Modifier.height(12.dp))
+
+        if (notes.isEmpty()) {
+            Text(
+                "Установлена версия ${BuildConfig.VERSION_NAME}. В новой версии — улучшения стабильности и дизайна.",
+                color = TextSecondary,
+                fontSize = 13.sp,
+                lineHeight = 19.sp
+            )
+        } else {
             Column(
                 Modifier
-                    .heightIn(max = 280.dp)
-                    .verticalScroll(rememberScrollState())
+                    .fillMaxWidth()
+                    .heightIn(max = 300.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Text(
-                    "Сейчас установлена версия ${BuildConfig.VERSION_NAME}.",
-                    color = TextSecondary,
-                    fontSize = 12.sp
-                )
-                if (s.info.notes.isNotBlank()) {
-                    Spacer(Modifier.height(10.dp))
-                    Text(s.info.notes, color = TextPrimary, fontSize = 13.sp, lineHeight = 18.sp)
+                notes.forEach { item ->
+                    when (item) {
+                        is Note.Heading -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Star, contentDescription = null, tint = Gold, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(item.text, color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                        is Note.Bullet -> Row(verticalAlignment = Alignment.Top) {
+                            Box(
+                                Modifier
+                                    .padding(top = 7.dp)
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(Gold, AccentCyan)))
+                            )
+                            Spacer(Modifier.width(9.dp))
+                            Text(
+                                markdownBold(item.text),
+                                color = TextPrimary,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp
+                            )
+                        }
+                        is Note.Paragraph -> Text(
+                            markdownBold(item.text),
+                            color = TextSecondary,
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp
+                        )
+                    }
                 }
             }
-        },
-        confirmButton = {
-            Button(
+        }
+
+        Spacer(Modifier.height(18.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            GhostButton("Позже", { UpdateManager.skip(context, s.info) }, Modifier.width(102.dp))
+            GradientButton(
+                text = "Обновить",
                 onClick = { UpdateManager.download(context, s.info) },
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White)
-            ) {
-                Text("Обновить", fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { UpdateManager.skip(context, s.info) }) {
-                Text("Позже", color = TextSecondary)
-            }
+                icon = Icons.Rounded.Download,
+                modifier = Modifier.weight(1f),
+                height = 54.dp
+            )
         }
-    )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "Скачается APK с GitHub и установится поверх текущей версии — ключи и подписка сохранятся.",
+            color = TextMuted,
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }
 
 @Composable
-private fun UpdateDownloadingDialog(s: UpdateState.Downloading) {
-    AlertDialog(
-        onDismissRequest = { },
-        containerColor = CardBg,
-        shape = RoundedCornerShape(24.dp),
-        title = {
+private fun DownloadingDialog(s: UpdateState.Downloading) {
+    TeikerDialog(onDismissRequest = {}, dismissable = false) {
+        DialogHeader(kicker = "Обновление", title = "Загружаем ${s.info.version}")
+        Spacer(Modifier.height(16.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
             Text(
-                "Загружаем ${s.info.version}",
-                color = TextPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
+                "${s.progress}%",
+                style = TextStyle(
+                    brush = Brush.horizontalGradient(FestiveGradient),
+                    fontSize = 38.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-1).sp
+                )
             )
-        },
-        text = {
-            Column {
-                LinearProgressIndicator(
-                    progress = { s.progress / 100f },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp)),
-                    color = Accent,
-                    trackColor = StrokeColor
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "${s.progress}% из ${formatBytes(s.info.apkSize)}",
-                    color = TextSecondary,
-                    fontSize = 12.sp
-                )
-            }
-        },
-        confirmButton = {}
-    )
+            Text("из ${formatBytes(s.info.apkSize)}", color = TextSecondary, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+                .clip(RoundedCornerShape(50))
+                .background(StrokeColor)
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth((s.progress / 100f).coerceIn(0f, 1f))
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(FestiveGradient))
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("Загрузка с GitHub Releases…", color = TextMuted, fontSize = 12.sp)
+    }
 }
 
 @Composable
-private fun UpdatePermissionDialog(context: Context) {
-    AlertDialog(
-        onDismissRequest = { UpdateManager.dismiss() },
-        containerColor = CardBg,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Text(
-                "Разрешите установку",
-                color = TextPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Text(
-                "Android требует разрешить TeikerVPN установку обновлений: «Установка неизвестных приложений». Нажмите «Разрешить», включите переключатель и вернитесь в приложение — установка продолжится сама.",
-                color = TextSecondary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
-            )
-        },
-        confirmButton = {
-            Button(
+private fun PermissionDialog(context: Context) {
+    TeikerDialog(onDismissRequest = { UpdateManager.dismiss() }) {
+        DialogHeader(kicker = "Разрешение", title = "Разрешите установку")
+        Spacer(Modifier.height(14.dp))
+        Text(
+            "Android требует разрешить TeikerVPN установку обновлений: «Установка неизвестных приложений». Нажмите «Разрешить», включите переключатель и вернитесь в приложение — установка продолжится сама.",
+            color = TextSecondary,
+            fontSize = 13.sp,
+            lineHeight = 19.sp
+        )
+        Spacer(Modifier.height(18.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            GhostButton("Отмена", { UpdateManager.dismiss() }, Modifier.width(102.dp))
+            GradientButton(
+                text = "Разрешить",
                 onClick = { ApkInstaller.openPermissionSettings(context) },
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White)
-            ) {
-                Text("Разрешить", fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { UpdateManager.dismiss() }) {
-                Text("Отмена", color = TextSecondary)
-            }
+                modifier = Modifier.weight(1f),
+                height = 54.dp
+            )
         }
-    )
+    }
 }
 
 @Composable
-private fun UpdateInstallingDialog() {
-    AlertDialog(
-        onDismissRequest = { UpdateManager.dismiss() },
-        containerColor = CardBg,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Text(
-                "Установка обновления",
-                color = TextPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Text(
-                "Подтвердите установку в системном окне. После завершения приложение обновится автоматически.",
-                color = TextSecondary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
-            )
-        },
-        confirmButton = {}
-    )
+private fun InstallingDialog() {
+    TeikerDialog(onDismissRequest = { UpdateManager.dismiss() }) {
+        DialogHeader(kicker = "Установка", title = "Установка обновления")
+        Spacer(Modifier.height(14.dp))
+        Text(
+            "Подтвердите установку в системном окне. После завершения приложение обновится автоматически.",
+            color = TextSecondary,
+            fontSize = 13.sp,
+            lineHeight = 19.sp
+        )
+    }
 }
 
 @Composable
-private fun UpdateUpToDateDialog(onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CardBg,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Text("Обновлений нет", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        },
-        text = {
-            Text(
-                "Установлена последняя версия — ${BuildConfig.VERSION_NAME}.",
-                color = TextSecondary,
-                fontSize = 13.sp
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White)
-            ) {
-                Text("Ок", fontWeight = FontWeight.SemiBold)
-            }
-        }
-    )
+private fun UpToDateDialog(onDismiss: () -> Unit) {
+    TeikerDialog(onDismissRequest = onDismiss) {
+        DialogHeader(kicker = "Проверка", title = "Обновлений нет")
+        Spacer(Modifier.height(14.dp))
+        Text(
+            "Установлена последняя версия — ${BuildConfig.VERSION_NAME}.",
+            color = TextSecondary,
+            fontSize = 13.sp,
+            lineHeight = 19.sp
+        )
+        Spacer(Modifier.height(18.dp))
+        GradientButton(
+            text = "Отлично",
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+            icon = Icons.Rounded.Star,
+            height = 54.dp
+        )
+    }
 }
 
 @Composable
-private fun UpdateErrorDialog(message: String, context: Context) {
-    AlertDialog(
-        onDismissRequest = { UpdateManager.dismiss() },
-        containerColor = CardBg,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Text("Не удалось обновить", color = Danger, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        },
-        text = {
-            Text(message, color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
-        },
-        confirmButton = {
-            Button(
+private fun ErrorDialog(message: String, context: Context) {
+    TeikerDialog(onDismissRequest = { UpdateManager.dismiss() }) {
+        DialogHeader(kicker = "Ошибка", title = "Не удалось обновить")
+        Spacer(Modifier.height(14.dp))
+        Text(message, color = TextSecondary, fontSize = 13.sp, lineHeight = 19.sp)
+        Spacer(Modifier.height(18.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            GhostButton("Закрыть", { UpdateManager.dismiss() }, Modifier.width(102.dp))
+            GradientButton(
+                text = "Повторить",
                 onClick = { UpdateManager.check(context, manual = true) },
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White)
-            ) {
-                Text("Повторить", fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { UpdateManager.dismiss() }) {
-                Text("Закрыть", color = TextSecondary)
-            }
+                modifier = Modifier.weight(1f),
+                icon = Icons.Rounded.Download,
+                height = 54.dp
+            )
         }
-    )
+    }
 }
 
 @Composable
-private fun UpdateInstalledDialog(onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CardBg,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Text("Обновление установлено", color = Success, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        },
-        text = {
-            Text(
-                "Откройте приложение заново, чтобы использовать новую версию.",
-                color = TextSecondary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White)
-            ) {
-                Text("Ок", fontWeight = FontWeight.SemiBold)
-            }
-        }
-    )
+private fun InstalledDialog(onDismiss: () -> Unit) {
+    TeikerDialog(onDismissRequest = onDismiss) {
+        DialogHeader(kicker = "Готово", title = "Обновление установлено")
+        Spacer(Modifier.height(14.dp))
+        Text(
+            "Откройте приложение заново, чтобы использовать новую версию.",
+            color = TextSecondary,
+            fontSize = 13.sp,
+            lineHeight = 19.sp
+        )
+        Spacer(Modifier.height(18.dp))
+        GradientButton(
+            text = "Открыть заново",
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+            height = 54.dp
+        )
+    }
 }

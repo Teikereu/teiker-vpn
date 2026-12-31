@@ -44,6 +44,8 @@ import com.teiker.vpn.ui.theme.AccentCyan
 import com.teiker.vpn.ui.theme.AccentViolet
 import com.teiker.vpn.ui.theme.BgElevated
 import com.teiker.vpn.ui.theme.CardBg
+import com.teiker.vpn.ui.theme.Flare
+import com.teiker.vpn.ui.theme.Gold
 import com.teiker.vpn.ui.theme.TextMuted
 import com.teiker.vpn.ui.theme.TextPrimary
 import com.teiker.vpn.ui.theme.TextSecondary
@@ -83,6 +85,7 @@ fun AppShell() {
 
 @Composable
 private fun TeikerBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
+    val holiday = isNewYearSeason()
     val shape = RoundedCornerShape(28.dp)
     Box(
         Modifier
@@ -119,7 +122,8 @@ private fun TeikerBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
                         .then(
                             if (selected) Modifier.background(
                                 Brush.horizontalGradient(
-                                    listOf(Accent.copy(alpha = 0.34f), AccentViolet.copy(alpha = 0.22f))
+                                    if (holiday) listOf(Gold.copy(alpha = 0.26f), Flare.copy(alpha = 0.16f), AccentViolet.copy(alpha = 0.22f))
+                                    else listOf(Accent.copy(alpha = 0.34f), AccentViolet.copy(alpha = 0.22f))
                                 )
                             ) else Modifier
                         )
@@ -130,7 +134,7 @@ private fun TeikerBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
                         Icon(
                             t.icon,
                             contentDescription = t.title,
-                            tint = if (selected) AccentCyan else TextMuted,
+                            tint = if (selected) (if (holiday) Gold else AccentCyan) else TextMuted,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(Modifier.height(3.dp))

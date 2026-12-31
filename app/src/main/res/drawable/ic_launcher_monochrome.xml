@@ -4,7 +4,7 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Монохромный значок для тематических иконок Android 13+ -->
+    <!-- Монохромный новогодний значок для тематических иконок Android 13+ -->
     <path
         android:pathData="M59.6,27.6 A27,27 0 1,1 48.4,27.6"
         android:strokeColor="#FFFFFFFF"
@@ -18,6 +18,9 @@
         android:pathData="M49.4,48.4 h9.2 v11.6 l-4.6,7.2 -4.6,-7.2 z"
         android:fillColor="#FFFFFFFF" />
     <path
-        android:pathData="M54,23 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"
+        android:pathData="M54,15.8 L55.53,19.9 L59.9,20.08 L56.47,22.8 L57.64,27.02 L54,24.6 L50.36,27.02 L51.53,22.8 L48.1,20.08 L52.47,19.9 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M42.8,38.8 h21.4 a3,3 0 0 1 0,6 h-21.4 a3,3 0 0 1 0,-6 z"
         android:fillColor="#FFFFFFFF" />
 </vector>

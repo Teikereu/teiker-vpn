@@ -217,6 +217,12 @@ fun HomeScreen(onOpenKeys: () -> Unit) {
             StatusPill(state.state)
         }
 
+        // Новогодний сезон: праздничная плашка с золотой звездой.
+        if (isNewYearSeason()) {
+            Spacer(Modifier.height(12.dp))
+            NewYearBanner(Modifier.align(Alignment.CenterHorizontally))
+        }
+
         Spacer(Modifier.height(10.dp))
 
         ConnectHero(state = state.state, elapsed = elapsed, onClick = ::toggle)
