@@ -158,9 +158,18 @@ object XrayConfig {
         val network = normalizeNetwork(p.transport)
         s.put("network", network)
 
+        // ВАЖНО: Xray включает TLS/REALITY только по полю security ("tls"/"reality").
+        // Одного tlsSettings недостаточно — без security ядро считает VLESS незашифрованным
+        // и отклоняет конфиг: «vless without TLS or other encryption is prohibited…».
         when (p.security.lowercase()) {
-            "tls" -> s.put("tlsSettings", tlsSettings(p))
-            "reality" -> s.put("realitySettings", realitySettings(p))
+            "tls" -> {
+                s.put("security", "tls")
+                s.put("tlsSettings", tlsSettings(p))
+            }
+            "reality" -> {
+                s.put("security", "reality")
+                s.put("realitySettings", realitySettings(p))
+            }
         }
 
         when (network) {

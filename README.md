@@ -54,7 +54,7 @@
 
 ## Установка
 
-1. Откройте [раздел Releases](https://github.com/Teikereu/teiker-vpn/releases/latest) и скачайте последний APK (`teiker-1.0.9.apk` или новее, ~55 МБ).
+1. Откройте [раздел Releases](https://github.com/Teikereu/teiker-vpn/releases/latest) и скачайте последний APK (`teiker-1.0.10.apk` или новее, ~55 МБ).
 2. Разрешите установку из неизвестных источников и установите APK.
 3. Откройте вкладку **«Ключи»**, вставьте ключ (или ссылку на подписку) и нажмите **«Добавить»**.
 4. Перейдите на **«Главную»** и нажмите большую кнопку подключения.
@@ -75,13 +75,13 @@
 ## Обновления через GitHub Releases
 
 1. Приложение запрашивает `https://api.github.com/repos/Teikereu/teiker-vpn/releases/latest` при запуске (не чаще раза в 6 часов) и по кнопке «Проверить обновления · vX.Y.Z» на главной.
-2. Сравнивает тег релиза (`v1.0.9`) с установленной версией и показывает окно с названием и заметками релиза.
+2. Сравнивает тег релиза (`v1.0.10`) с установленной версией и показывает окно с названием и заметками релиза.
 3. По «Обновить» скачивает APK-ассет с прогресс-баром и запускает системную установку через `PackageInstaller` (при необходимости предлагает разрешить «Установка неизвестных приложений» и продолжает после возврата).
 
 **Как выпустить обновление:** поднимите `versionCode` и `versionName` в [`app/build.gradle.kts`](app/build.gradle.kts), закоммитьте, поставьте тег `v1.0.1` и отправьте — или соберите `assembleRelease` вручную и прикрепите APK к релизу:
 
 ```bash
-gh release create v1.0.9 app-release.apk --title "teiker 1.0.9" --notes "Что нового"
+gh release create v1.0.10 app-release.apk --title "teiker 1.0.10" --notes "Что нового"
 ```
 
 Все APK должны быть подписаны одним и тем же ключом (иначе Android откажется ставить обновление поверх). Секреты CI (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) уже добавлены в репозиторий; workflow — `.github/workflows/release.yml`.
@@ -105,7 +105,7 @@ gradle wrapper --gradle-version 8.9
 ./gradlew :app:assembleRelease
 ```
 
-**Проверено:** release-сборка `1.0.9` собрана Gradle 8.9 + JDK 17 + Android SDK 35 (`BUILD SUCCESSFUL`) и подписана release-keystore; APK проверен `apksigner verify` (схема v2, подписант `CN=teiker`) и `aapt2 dump badging` (`com.teiker.vpn`, versionCode `10`, versionName `1.0.9`, native-code `arm64-v8a`, размер ~54,6 МБ). Готовый файл приложен к релизу `v1.0.9`. Конфиг Xray проверен реальным `xray run -test` версии 26.12.31 (VLESS+XHTTP/TLS, VLESS+REALITY/WS, VMess, Trojan, Shadowsocks — `Configuration OK`).
+**Проверено:** release-сборка `1.0.10` собрана Gradle 8.9 + JDK 17 + Android SDK 35 (`BUILD SUCCESSFUL`) и подписана release-keystore; APK проверен `apksigner verify` (схема v2, подписант `CN=teiker`) и `aapt2 dump badging` (`com.teiker.vpn`, versionCode `11`, versionName `1.0.10`, native-code `arm64-v8a`, размер ~54,6 МБ). Готовый файл приложен к релизу `v1.0.10`. Конфиг Xray проверен реальным `xray run -test` версии 26.12.31 (VLESS+XHTTP/TLS с реальным доменом, VMess+WS/TLS, Trojan+gRPC/TLS, Shadowsocks — `Configuration OK`; REALITY проверен с поддерживаемыми для него транспортами RAW/XHTTP/gRPC).
 
 ### Ядро туннеля
 
@@ -151,6 +151,7 @@ teiker-vpn/
 
 ### Если что-то не работает
 
+- **Ошибка Xray «vless without TLS or other encryption is prohibited unless the server address is a private IP or domain»** — исправлено в 1.0.10: в `streamSettings` не хватало поля `"security": "tls"` / `"security": "reality"`. Xray включает TLS только по этому полю (одного `tlsSettings` мало), и без него считал VLESS незашифрованным и отклонял конфиг. Теперь `security` выставляется вместе с `tlsSettings`/`realitySettings`, конфиг проверен `xray run -test` 26.12.31 на реальном домене ключа.
 - **Ключ с транспортом XHTTP (xhttp/tls) не работал** — исправлено в 1.0.9: ядро sing-box (libbox 1.14.12) не поддерживает XHTTP (`unknown transport type: xhttp`) — в его конфиге транспорт просто отбрасывался, и VLESS шёл поверх обычного TCP/TLS, чего сервер не понимает. Ядро заменено на Xray-core (`AndroidLibXrayLite` v26.12.31), конфиг собирается в `XrayConfig.kt` (XHTTP, REALITY, WS, gRPC, HTTP/2, HTTPUpgrade, VMess, Trojan, Shadowsocks) и проверен `xray run -test` 26.12.31.
 - **Конфиг отклоняется ядром, VPN не стартует** — в 1.0.9 ошибка ядра Xray выводится в баннере и в карточке «Журнал ядра» (`files/teiker.log` + `files/xray-error.log`).
 - **«Подключено», но трафик не идёт** — в 1.0.8 исправлен монитор сети (раньше приложению и VPN-сеть отдавалась как default interface, и sing-box привязывал сокеты к `tun0`); сейчас мониторингом сети занимается сам Xray внутри TUN-inbound, а `com.teiker.vpn` всегда исключён из туннеля.
