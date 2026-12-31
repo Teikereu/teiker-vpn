@@ -2,7 +2,11 @@ package com.teiker.vpn.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -238,6 +242,30 @@ fun SettingsScreen() {
             }
         }
 
+        // ---------- Google Play Защита ----------
+        Spacer(Modifier.height(12.dp))
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            contentPadding = PaddingValues(16.dp)
+        ) {
+            SectionLabel("Google Play Защита")
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "При установке обновления Android может показать окно Play Защиты «Рекомендуется проверка приложения» — это системная проверка для APK не из Play Маркета, и отключить её из кода приложения нельзя. Чтобы окно не мешало, отключите сканирование вручную: Google Play → профиль → Play Защита → шестерёнка → выключить «Сканировать приложения Play Защитой».",
+                color = TextSecondary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp
+            )
+            Spacer(Modifier.height(12.dp))
+            GradientButton(
+                text = "Открыть Play Защиту",
+                onClick = { openPlayProtectSettings(context) },
+                modifier = Modifier.fillMaxWidth(),
+                height = 50.dp
+            )
+        }
+
         // ---------- О приложении ----------
         Spacer(Modifier.height(12.dp))
         GlassCard(
@@ -269,5 +297,29 @@ fun SettingsScreen() {
         }
 
         Spacer(Modifier.height(20.dp))
+    }
+}
+
+/** Открывает настройки Google Play Защиты; если экран недоступен — запасные варианты. */
+private fun openPlayProtectSettings(context: Context) {
+    val app = context.applicationContext
+    val attempts = listOf(
+        Intent().setComponent(
+            ComponentName(
+                "com.google.android.gms",
+                "com.google.android.gms.security.settings.VerifyAppsSettingsActivity"
+            )
+        ),
+        Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.gms")),
+        Intent(Settings.ACTION_SECURITY_SETTINGS)
+    )
+    for (raw in attempts) {
+        val intent = Intent(raw).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            app.startActivity(intent)
+            return
+        } catch (_: Throwable) {
+            // пробуем следующий вариант
+        }
     }
 }
