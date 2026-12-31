@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.VpnService
 import android.os.Build
 import android.system.OsConstants
+import android.util.Base64
 import android.util.Log
 import com.teiker.vpn.BuildConfig
 import com.teiker.vpn.data.VpnProfile
@@ -14,7 +15,7 @@ import libv2ray.CoreController
 import libv2ray.Libv2ray
 import libv2ray.ProcessFinder
 import java.net.InetSocketAddress
-import java.util.UUID
+import java.security.SecureRandom
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -113,13 +114,29 @@ object XrayEngine : TunnelEngine {
             val assetDir = runCatching { appCtx.getDir("xray-assets", Context.MODE_PRIVATE).absolutePath }.getOrDefault("")
             val prefs = appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             var key = prefs.getString(KEY_XUDP, null)
-            if (key.isNullOrBlank()) {
-                key = UUID.randomUUID().toString().replace("-", "")
+            if (!isValidXudpKey(key)) {
+                // Xray ждёт base64url без паддинга от ровно 32 байт (base64.RawURLEncoding).
+                // Версии 1.0.9–1.0.10 сохраняли сюда 32 hex-символа — ядро отклоняло такой ключ
+                // с ошибкой «xray.xudp.basekey: invalid value (BaseKey must be 32 bytes)».
+                key = newXudpKey()
                 prefs.edit().putString(KEY_XUDP, key).apply()
             }
             Libv2ray.initCoreEnv(assetDir, key)
             initDone.set(true)
         }
+    }
+
+    private fun newXudpKey(): String {
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        return Base64.encodeToString(bytes, Base64.NO_PADDING or Base64.URL_SAFE)
+    }
+
+    private fun isValidXudpKey(key: String?): Boolean {
+        if (key.isNullOrBlank()) return false
+        return runCatching {
+            Base64.decode(key, Base64.NO_PADDING or Base64.URL_SAFE).size == 32
+        }.getOrDefault(false)
     }
 
     /** Колбэки жизненного цикла ядра. */
