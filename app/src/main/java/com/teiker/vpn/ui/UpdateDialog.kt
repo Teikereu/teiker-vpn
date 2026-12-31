@@ -342,7 +342,7 @@ private fun AvailableDialog(s: UpdateState.Available, context: Context) {
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            "Скачается APK с GitHub и установится поверх текущей версии — ключи и подписка сохранятся.",
+            "Скачается APK с GitHub и установится поверх текущей версии — ключи и подписка сохранятся. Если Android покажет окно Google Play Защита о проверке приложения — нажмите «Проверить».",
             color = TextMuted,
             fontSize = 11.sp,
             lineHeight = 15.sp,
@@ -432,6 +432,36 @@ private fun InstallingDialog() {
             fontSize = 13.sp,
             lineHeight = 19.sp
         )
+        Spacer(Modifier.height(14.dp))
+        // Пояснение про системное окно Google Play Защиты: его нельзя отключить из приложения,
+        // но пользователю важно знать, что это стандартная проверка Android, а не ошибка.
+        val shape = RoundedCornerShape(18.dp)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(Gold.copy(alpha = 0.10f))
+                .border(1.dp, Gold.copy(alpha = 0.35f), shape)
+                .padding(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Star, contentDescription = null, tint = Gold, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "Если появилось окно Google Play Защита",
+                    color = Gold,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "«Рекомендуется проверка приложения» — это стандартная системная проверка Android для приложений не из Play Маркета, а не ошибка TeikerVPN. Нажмите «Проверить» (после проверки — «Всё равно установить»), и установка продолжится. Чтобы окно больше не появлялось: Play Маркет → профиль → Play Защита → шестерёнка → выключить «Сканировать приложения Play Защитой».",
+                color = TextSecondary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp
+            )
+        }
     }
 }
 
