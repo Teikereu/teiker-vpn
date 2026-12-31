@@ -14,24 +14,24 @@ import com.teiker.vpn.MainActivity
 import com.teiker.vpn.R
 import com.teiker.vpn.data.ProfileStore
 import com.teiker.vpn.data.RoutingMode
-import io.nekohasekai.libbox.TunOptions
 
 /**
- * VPN-сервис teiker на ядре sing-box (libbox 1.14.12).
+ * VPN-сервис teiker на ядре Xray-core (libv2ray / AndroidLibXrayLite).
  *
  * Поток подключения:
  *  1) сервис стартует, сразу вызывает startForeground() (иначе Android 12+ убивает приложение);
- *  2) SingBoxEngine поднимает CommandServer libbox и передаёт ему JSON-конфиг;
- *  3) ядро через PlatformInterface.openTun(TunOptions) просит TUN — сервис собирает
- *     VpnService.Builder из параметров TunOptions (адреса, маршруты, DNS), добавляет
- *     списки приложений для раздельного трафика и вызывает establish();
- *  4) файловый дескриптор TUN возвращается ядру, которое само гоняет через него трафик.
+ *  2) в фоне сервис создаёт TUN через VpnService.Builder (createTun) и передаёт его fd
+ *     ядру Xray: CoreController.startLoop(конфиг, fd) — Xray читает fd из xray.tun.fd;
+ *  3) TUN-inbound ядра гоняет пакеты через прокси-аутбаунд (VLESS/XHTTP, REALITY, WS, gRPC,
+ *     HTTP/2, VMess, Trojan, Shadowsocks).
  */
 class TeikerVpnService : VpnService() {
 
     private var engine: TunnelEngine? = null
     @Volatile
     private var running = false
+    @Volatile
+    private var starting = false
     private var foregroundStarted = false
     @Volatile
     private var tunFd: ParcelFileDescriptor? = null
@@ -59,24 +59,24 @@ class TeikerVpnService : VpnService() {
     }
 
     private fun connect() {
-        if (running) return
+        if (running || starting) return
+        starting = true
 
         val store = ProfileStore.get(this)
         val profile = store.activeProfile()
 
         // ВАЖНО: после startForegroundService() нужно сразу вызвать startForeground().
-        // Если сервис остановится (stopSelf) без этого, система принудительно завершит
-        // приложение с ForegroundServiceDidNotStartInTimeException — даже если ошибка
-        // возникла до начала подключения.
         startForegroundNotification(profile?.name ?: "teiker")
 
         if (profile == null) {
+            starting = false
             fail("Сначала добавьте ключ во вкладке «Ключи»")
             return
         }
 
         val eng = EngineProvider.get()
         if (!eng.isAvailable()) {
+            starting = false
             fail("Ядро туннеля не подключено")
             return
         }
@@ -86,89 +86,67 @@ class TeikerVpnService : VpnService() {
         includePackages = if (mode == RoutingMode.ONLY_SELECTED) selected else emptyList()
         excludePackages = if (mode == RoutingMode.ALL_EXCEPT) selected else emptyList()
 
-        val started = try {
-            eng.start(this, profile, includePackages, excludePackages)
-        } catch (t: Throwable) {
-            fail("Ошибка запуска ядра: ${t.message ?: t.javaClass.simpleName}")
-            return
-        }
+        // Поднятие туннеля и старт Xray — в фоновом потоке, чтобы не блокировать main.
+        Thread({
+            val started = try {
+                eng.start(this, profile, includePackages, excludePackages)
+            } catch (t: Throwable) {
+                EngineLog.append(this, "ошибка запуска: ${t.javaClass.simpleName}: ${t.message}")
+                starting = false
+                runOnService { fail("Ошибка запуска ядра: ${t.message ?: t.javaClass.simpleName}") }
+                return@Thread
+            }
 
-        if (!started) {
-            val detail = eng.lastError
-            fail(
-                if (detail != null) "Не удалось подключиться: $detail"
-                else "Не удалось поднять туннель для ключа «${profile.name}»"
-            )
-            return
-        }
-
-        engine = eng
-        running = true
-        VpnController.update(
-            VpnUiState(
-                state = VpnState.CONNECTED,
-                message = null,
-                profileName = profile.name,
-                connectedAt = System.currentTimeMillis()
-            )
-        )
+            if (started) {
+                engine = eng
+                running = true
+                starting = false
+                VpnController.update(
+                    VpnUiState(
+                        state = VpnState.CONNECTED,
+                        message = null,
+                        profileName = profile.name,
+                        connectedAt = System.currentTimeMillis()
+                    )
+                )
+            } else {
+                starting = false
+                val detail = eng.lastError
+                runOnService {
+                    fail(
+                        if (detail != null) "Не удалось подключиться: $detail"
+                        else "Не удалось поднять туннель для ключа «${profile.name}»"
+                    )
+                }
+            }
+        }, "teiker-connect").start()
     }
 
+    private fun runOnService(block: () -> Unit) {
+        android.os.Handler(mainLooper).post(block)
+    }
+
+    /** Абсолютный путь к файлу ошибок Xray (поле log.error конфига). */
+    fun xrayErrorLogPath(): String = EngineLog.xrayErrorFile(this).absolutePath
+
     /**
-     * Вызывается ядром (PlatformInterface.openTun) для создания TUN-интерфейса.
-     * Возвращает файловый дескриптор, которым дальше владеет sing-box.
+     * Создаёт TUN-интерфейс для ядра Xray и возвращает дескриптор (владелец — сервис).
      */
-    fun createTun(options: TunOptions?): Int {
+    fun createTun(): ParcelFileDescriptor {
         val builder = Builder()
             .setSession("teiker")
-            .setMtu(options?.mtu?.takeIf { it > 0 } ?: 1500)
+            .setMtu(1500)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             builder.setMetered(false)
         }
 
-        var hasV4 = false
-        runCatching {
-            val addrs = options?.inet4Address
-            if (addrs != null) {
-                while (addrs.hasNext()) {
-                    val p = addrs.next()
-                    builder.addAddress(p.address(), p.prefix())
-                    hasV4 = true
-                }
-            }
-        }
-        if (!hasV4) builder.addAddress("172.19.0.1", 30)
+        builder.addAddress("172.19.0.1", 30)
+        builder.addAddress("fdfe:dcba:9876::1", 126)
+        builder.addRoute("0.0.0.0", 0)
+        builder.addRoute("::", 0)
 
-        var hasV6 = false
-        runCatching {
-            val addrs = options?.inet6Address
-            if (addrs != null) {
-                while (addrs.hasNext()) {
-                    val p = addrs.next()
-                    builder.addAddress(p.address(), p.prefix())
-                    hasV6 = true
-                }
-            }
-        }
-
-        if (options?.autoRoute != false) {
-            builder.addRoute("0.0.0.0", 0)
-            if (hasV6) builder.addRoute("::", 0)
-        }
-
-        // DNS: берём серверы, которые ядро передало в TunOptions; если пусто — 1.1.1.1
-        val dns = ArrayList<String>()
-        runCatching {
-            val servers = options?.dnsServerAddress
-            if (servers != null) {
-                while (servers.hasNext()) {
-                    val s = servers.next()
-                    if (!s.isNullOrBlank()) dns.add(s)
-                }
-            }
-        }
-        if (dns.isEmpty()) dns.add("1.1.1.1")
-        dns.forEach { server -> runCatching { builder.addDnsServer(server) } }
+        // DNS-запросы приложений уходят в TUN и перехватываются DNS-модулем Xray.
+        runCatching { builder.addDnsServer("1.1.1.1") }
 
         // Раздельный трафик по приложениям. VpnService.Builder запрещает смешивать
         // addAllowedApplication и addDisallowedApplication (бросает исключение), поэтому режимы
@@ -179,16 +157,17 @@ class TeikerVpnService : VpnService() {
             includePackages.forEach { pkg -> runCatching { builder.addAllowedApplication(pkg) } }
         } else {
             excludePackages.forEach { pkg -> runCatching { builder.addDisallowedApplication(pkg) } }
-            // Само приложение никогда не заворачиваем в собственный туннель.
+            // Само приложение никогда не заворачиваем в собственный туннель:
+            // сокеты ядра Xray должны выходить в интернет напрямую.
             runCatching { builder.addDisallowedApplication(packageName) }
         }
 
         val pfd = builder.establish() ?: throw IllegalStateException("Android не разрешил создать VPN-интерфейс")
         tunFd = pfd
-        return pfd.fd
+        return pfd
     }
 
-    /** Закрывает TUN (вызывается ядром при остановке). */
+    /** Закрывает TUN (вызывается при остановке). */
     fun closeTun() {
         val pfd = tunFd
         tunFd = null
@@ -196,10 +175,13 @@ class TeikerVpnService : VpnService() {
     }
 
     private fun disconnect() {
-        if (!running) return
-        runCatching { engine?.stop() }
-        engine = null
-        running = false
+        if (!running && !starting) return
+        starting = false
+        if (running) {
+            runCatching { engine?.stop() }
+            engine = null
+            running = false
+        }
         closeTun()
         stopForegroundCompat()
         VpnController.update(VpnUiState())

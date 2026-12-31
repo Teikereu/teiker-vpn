@@ -1,0 +1,173 @@
+package com.teiker.vpn.vpn
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.VpnService
+import android.os.Build
+import android.system.OsConstants
+import android.util.Log
+import com.teiker.vpn.BuildConfig
+import com.teiker.vpn.data.VpnProfile
+import go.Seq
+import libv2ray.CoreCallbackHandler
+import libv2ray.CoreController
+import libv2ray.Libv2ray
+import libv2ray.ProcessFinder
+import java.net.InetSocketAddress
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Ядро туннеля на Xray-core (AndroidLibXrayLite, пакет libv2ray).
+ *
+ * Почему Xray, а не sing-box: ядро sing-box не поддерживает транспорт XHTTP
+ * (`unknown transport type: xhttp`), а подписки панелей вроде Remnawave/5G VPN
+ * отдают ключи VLESS с network=xhttp. Xray-core умеет XHTTP, REALITY, WS, gRPC,
+ * HTTP/2, HTTPUpgrade, VMess, Trojan и Shadowsocks.
+ *
+ * Поток: сервис создаёт TUN через VpnService.Builder → XrayEngine передаёт fd ядру
+ * через CoreController.startLoop(config, tunFd) (Xray читает его из xray.tun.fd) →
+ * TUN-inbound ядра гоняет трафик через прокси-аутбаунд.
+ */
+object XrayEngine : TunnelEngine {
+
+    private const val TAG = "XrayEngine"
+    private const val PREFS = "teiker_xray"
+    private const val KEY_XUDP = "xudp_key"
+    private const val MTU = 1500
+
+    @Volatile
+    private var controller: CoreController? = null
+
+    @Volatile
+    private var service: TeikerVpnService? = null
+
+    private val initDone = AtomicBoolean(false)
+
+    @Volatile
+    override var lastError: String? = null
+        private set
+
+    override fun isAvailable(): Boolean = true
+
+    override fun start(
+        service: VpnService,
+        profile: VpnProfile,
+        includePackages: List<String>,
+        excludePackages: List<String>
+    ): Boolean {
+        stop()
+        lastError = null
+
+        val svc = service as? TeikerVpnService
+        if (svc == null) {
+            lastError = "VPN-сервис недоступен"
+            return false
+        }
+        this.service = svc
+        svc.includePackages = includePackages
+        svc.excludePackages = excludePackages
+
+        return try {
+            ensureInit(svc)
+            EngineLog.startSession(
+                svc,
+                "===== teiker ${BuildConfig.VERSION_NAME}: запуск Xray (${runCatching { Libv2ray.checkVersionX() }.getOrDefault("?")}), " +
+                    "ключ «${profile.name}» (${profile.protocol} ${profile.host}:${profile.port}, ${profile.transport}/${profile.security}) ====="
+            )
+            val config = XrayConfig.build(profile, MTU, svc.xrayErrorLogPath())
+            val pfd = svc.createTun()
+            val c = Libv2ray.newCoreController(Callback(svc))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                runCatching { c.registerProcessFinder(ProcessFinderImpl(svc)) }
+            }
+            controller = c
+            c.startLoop(config, pfd.fd)
+            true
+        } catch (t: Throwable) {
+            Log.e(TAG, "start failed", t)
+            lastError = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+            EngineLog.append(svc, "ошибка запуска ядра Xray: ${t.javaClass.simpleName}: ${t.message}")
+            stop()
+            false
+        }
+    }
+
+    override fun stop() {
+        val c = controller
+        controller = null
+        if (c != null) {
+            runCatching { c.stopLoop() }
+        }
+        val svc = service
+        service = null
+        svc?.closeTun()
+    }
+
+    private fun ensureInit(app: Context) {
+        if (initDone.get()) return
+        synchronized(this) {
+            if (initDone.get()) return
+            val appCtx = app.applicationContext
+            runCatching { Seq.setContext(appCtx) }
+            val assetDir = runCatching { appCtx.getDir("xray-assets", Context.MODE_PRIVATE).absolutePath }.getOrDefault("")
+            val prefs = appCtx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            var key = prefs.getString(KEY_XUDP, null)
+            if (key.isNullOrBlank()) {
+                key = UUID.randomUUID().toString().replace("-", "")
+                prefs.edit().putString(KEY_XUDP, key).apply()
+            }
+            Libv2ray.initCoreEnv(assetDir, key)
+            initDone.set(true)
+        }
+    }
+
+    /** Колбэки жизненного цикла ядра. */
+    private class Callback(private val context: Context) : CoreCallbackHandler {
+        override fun startup(): Long {
+            EngineLog.append(context, "Xray: ядро запущено")
+            return 0L
+        }
+
+        override fun shutdown(): Long {
+            EngineLog.append(context, "Xray: ядро остановлено")
+            return 0L
+        }
+
+        override fun onEmitStatus(level: Long, message: String?): Long {
+            if (!message.isNullOrBlank()) EngineLog.append(context, "Xray: $message")
+            return 0L
+        }
+    }
+
+    /** Определение UID приложения-владельца соединения (для правил по процессам). */
+    private class ProcessFinderImpl(context: Context) : ProcessFinder {
+        private val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+
+        override fun findProcessByConnection(
+            network: String,
+            srcIP: String,
+            srcPort: Long,
+            destIP: String,
+            destPort: Long
+        ): Long {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return -1L
+            val manager = cm ?: return -1L
+            val proto = when (network.lowercase()) {
+                "tcp" -> OsConstants.IPPROTO_TCP
+                "udp" -> OsConstants.IPPROTO_UDP
+                else -> return -1L
+            }
+            return try {
+                val uid = manager.getConnectionOwnerUid(
+                    proto,
+                    InetSocketAddress(srcIP, srcPort.toInt()),
+                    InetSocketAddress(destIP, destPort.toInt())
+                )
+                if (uid < 0) -1L else uid.toLong()
+            } catch (t: Throwable) {
+                -1L
+            }
+        }
+    }
+}

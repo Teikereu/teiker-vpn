@@ -54,13 +54,13 @@
 
 ## Установка
 
-1. Откройте [раздел Releases](https://github.com/Teikereu/teiker-vpn/releases/latest) и скачайте последний APK (`teiker-1.0.8.apk` или новее, ~88 МБ).
+1. Откройте [раздел Releases](https://github.com/Teikereu/teiker-vpn/releases/latest) и скачайте последний APK (`teiker-1.0.9.apk` или новее, ~55 МБ).
 2. Разрешите установку из неизвестных источников и установите APK.
 3. Откройте вкладку **«Ключи»**, вставьте ключ (или ссылку на подписку) и нажмите **«Добавить»**.
 4. Перейдите на **«Главную»** и нажмите большую кнопку подключения.
 5. Во вкладке **«Трафик»** выберите, какие приложения идут через VPN, а какие — обычным маршрутом.
 
-> ✅ **Начиная с 1.0.4 ядро туннеля встроено** — это sing-box (libbox 1.14.12), подключённый Gradle-зависимостью с JitPack. В APK упакована только архитектура `arm64-v8a` (все современные телефоны), поэтому файл весит ~88 МБ. Подробности — в разделе [«Ядро туннеля»](#ядро-туннеля) ниже.
+> ✅ **Начиная с 1.0.9 ядро туннеля — Xray-core** (`libv2ray.aar` из 2dust/AndroidLibXrayLite v26.12.31), он поддерживает транспорт XHTTP, REALITY, WS, gRPC, HTTP/2 и HTTPUpgrade. В APK упакована только архитектура `arm64-v8a` (все современные телефоны), поэтому файл весит ~55 МБ. Подробности — в разделе [«Ядро туннеля»](#ядро-туннеля) ниже.
 
 ## Контроль трафика
 
@@ -75,13 +75,13 @@
 ## Обновления через GitHub Releases
 
 1. Приложение запрашивает `https://api.github.com/repos/Teikereu/teiker-vpn/releases/latest` при запуске (не чаще раза в 6 часов) и по кнопке «Проверить обновления · vX.Y.Z» на главной.
-2. Сравнивает тег релиза (`v1.0.8`) с установленной версией и показывает окно с названием и заметками релиза.
+2. Сравнивает тег релиза (`v1.0.9`) с установленной версией и показывает окно с названием и заметками релиза.
 3. По «Обновить» скачивает APK-ассет с прогресс-баром и запускает системную установку через `PackageInstaller` (при необходимости предлагает разрешить «Установка неизвестных приложений» и продолжает после возврата).
 
 **Как выпустить обновление:** поднимите `versionCode` и `versionName` в [`app/build.gradle.kts`](app/build.gradle.kts), закоммитьте, поставьте тег `v1.0.1` и отправьте — или соберите `assembleRelease` вручную и прикрепите APK к релизу:
 
 ```bash
-gh release create v1.0.8 app-release.apk --title "teiker 1.0.8" --notes "Что нового"
+gh release create v1.0.9 app-release.apk --title "teiker 1.0.9" --notes "Что нового"
 ```
 
 Все APK должны быть подписаны одним и тем же ключом (иначе Android откажется ставить обновление поверх). Секреты CI (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) уже добавлены в репозиторий; workflow — `.github/workflows/release.yml`.
@@ -105,20 +105,21 @@ gradle wrapper --gradle-version 8.9
 ./gradlew :app:assembleRelease
 ```
 
-**Проверено:** release-сборка `1.0.8` собрана Gradle 8.9 + JDK 17 + Android SDK 35 (`BUILD SUCCESSFUL`) и подписана release-keystore; APK проверен `apksigner verify` (схема v2, подписант `CN=teiker`) и `aapt2 dump badging` (`com.teiker.vpn`, versionCode `9`, versionName `1.0.8`, native-code `arm64-v8a`, размер ~88,5 МБ). Готовый файл приложен к релизу `v1.0.8`.
+**Проверено:** release-сборка `1.0.9` собрана Gradle 8.9 + JDK 17 + Android SDK 35 (`BUILD SUCCESSFUL`) и подписана release-keystore; APK проверен `apksigner verify` (схема v2, подписант `CN=teiker`) и `aapt2 dump badging` (`com.teiker.vpn`, versionCode `10`, versionName `1.0.9`, native-code `arm64-v8a`, размер ~54,6 МБ). Готовый файл приложен к релизу `v1.0.9`. Конфиг Xray проверен реальным `xray run -test` версии 26.12.31 (VLESS+XHTTP/TLS, VLESS+REALITY/WS, VMess, Trojan, Shadowsocks — `Configuration OK`).
 
 ### Ядро туннеля
 
-Начиная с 1.0.4 в APK встроено ядро **sing-box — libbox 1.14.12** (`io.nekohasekai.libbox`). Подключается Gradle-зависимостью `com.github.singbox-libbox:libbox-android:1.14.12` с JitPack (репозиторий `singbox-libbox/libbox-android`). AAR весит ~114 МБ на 4 ABI, поэтому в APK через `abiFilters` попадает только `arm64-v8a` — файл ~88 МБ вместо ~317 МБ.
+Начиная с 1.0.9 в APK встроено ядро **Xray-core** — `libv2ray.aar` из `2dust/AndroidLibXrayLite` v26.12.31 (SHA-256 AAR `bb419960…5f99e`), лежит в `app/libs/` (в git не хранится — Gradle-задание `downloadLibV2rayAar` скачивает файл само при первой сборке). Это то же ядро, что в v2rayNG. Причина смены: sing-box (libbox 1.14.12) **не поддерживает транспорт XHTTP** (`unknown transport type: xhttp`), а подписки панелей вроде Remnawave / 5G VPN отдают ключи VLESS с `network=xhttp` — без XHTTP туннель с таким ключом не поднимается. AAR мульти-ABI, поэтому в APK через `abiFilters` попадает только `arm64-v8a` — файл ~55 МБ.
 
 Как устроено:
 
 - [`vpn/TunnelEngine.kt`](app/src/main/java/com/teiker/vpn/vpn/TunnelEngine.kt) — интерфейс `TunnelEngine` и выбор реализации;
-- [`vpn/SingBoxEngine.kt`](app/src/main/java/com/teiker/vpn/vpn/SingBoxEngine.kt) — запуск ядра: `Libbox.setup(SetupOptions)` → `Libbox.newCommandServer(handler, platform)` → `start()` → `startOrReloadService(json, OverrideOptions())`; реализация `PlatformInterface`: `openTun` создаёт TUN через сервис, `autoDetectInterfaceControl` вызывает `protect(fd)`, `getInterfaces` отдаёт ядру список интерфейсов из `ConnectivityManager`, `startDefaultInterfaceMonitor` слушает сеть по умолчанию;
-- [`vpn/SingBoxConfig.kt`](app/src/main/java/com/teiker/vpn/vpn/SingBoxConfig.kt) — JSON-конфиг sing-box 1.14 под ключ: TUN-инбаунд, DNS (`udp 1.1.1.1` через proxy + `local`), VLESS/REALITY, VMess, Trojan, Shadowsocks, WS/gRPC/HTTP-транспорт, правила `sniff` → `hijack-dns` → `ip_is_private → direct`;
-- [`vpn/TeikerVpnService.kt`](app/src/main/java/com/teiker/vpn/vpn/TeikerVpnService.kt) — `createTun(TunOptions)`: собирает `VpnService.Builder` (адреса, маршруты, DNS, `addAllowedApplication`/`addDisallowedApplication` для раздельного трафика), вызывает `establish()` и отдаёт файловый дескриптор TUN ядру.
+- [`vpn/XrayEngine.kt`](app/src/main/java/com/teiker/vpn/vpn/XrayEngine.kt) — запуск ядра: `Seq.setContext` → `Libv2ray.initCoreEnv` → `Libv2ray.newCoreController(handler)` → `CoreController.startLoop(json, tunFd)`; Xray читает fd из `xray.tun.fd` и создаёт свой TUN-inbound; также регистрирует `ProcessFinder` (`ConnectivityManager.getConnectionOwnerUid`);
+- [`vpn/XrayConfig.kt`](app/src/main/java/com/teiker/vpn/vpn/XrayConfig.kt) — JSON-конфиг Xray 26.x под ключ: inbound `tun` + sniffing, VLESS (XHTTP/REALITY/WS/gRPC/HTTP/HTTPUpgrade), VMess, Trojan, Shadowsocks (плоский формат `settings`), DNS-модуль (`dns-module`, DoH через прокси), правила: DNS из tun → `dns-out`, DNS-модуль → `proxy`, UDP/443 → `block`, приватные диапазоны → `direct`, остальное → `proxy`;
+- [`vpn/EngineLog.kt`](app/src/main/java/com/teiker/vpn/vpn/EngineLog.kt) — журнал `files/teiker.log` + файл ошибок Xray `files/xray-error.log`;
+- [`vpn/TeikerVpnService.kt`](app/src/main/java/com/teiker/vpn/vpn/TeikerVpnService.kt) — `createTun()`: собирает `VpnService.Builder` (172.19.0.1/30, IPv6, маршруты 0/0, DNS 1.1.1.1, `addAllowedApplication`/`addDisallowedApplication` для раздельного трафика), вызывает `establish()` и передаёт fd ядру; сам `com.teiker.vpn` всегда исключён из туннеля.
 
-Ядро взято из сторонней сборки `singbox-libbox/libbox-android` (SHA-256 AAR `32afbb74…fa46`), а не из официального релиза sing-box — при желании версию можно поднять в `app/build.gradle.kts`.
+Конфиг проверяется реальным `xray run -test` версии 26.12.31: VLESS+XHTTP/TLS, VLESS+REALITY+WS, VMess, Trojan, Shadowsocks — `Configuration OK`.
 
 ### Разрешения
 
@@ -139,7 +140,7 @@ teiker-vpn/
 ├─ app/src/main/java/com/teiker/vpn/
 │  ├─ MainActivity.kt, TeikerApp.kt
 │  ├─ data/       Models, KeyParser, ProfileStore, SubscriptionFetcher, SubscriptionParser, PingManager
-│  ├─ vpn/        TeikerVpnService, VpnController, TunnelEngine, SingBoxEngine, SingBoxConfig, LocalResolver, EngineLog
+│  ├─ vpn/        TeikerVpnService, VpnController, TunnelEngine, XrayEngine, XrayConfig, EngineLog
 │  ├─ traffic/    AppTrafficRepository (список приложений + трафик по uid)
 │  ├─ update/     UpdateConfig, UpdateInfo, UpdateChecker, UpdateManager, ApkInstaller, InstallResultReceiver
 │  └─ ui/         AppShell, HomeScreen, KeysScreen, SplitTunnelScreen, UpdateDialog, Format, theme/
@@ -150,13 +151,14 @@ teiker-vpn/
 
 ### Если что-то не работает
 
-- **Конфиг отклоняется ядром, VPN не стартует** — исправлено в 1.0.7: в sing-box 1.14.12 без `route.default_domain_resolver` конфиг отклоняется с фатальной ошибкой `missing route.default_domain_resolver or domain_resolver in dial fields`, поэтому сервис не запускался. Теперь в `route` добавлен `default_domain_resolver: "local"`; конфиг проверен реальным `sing-box check` 1.14.12 для VLESS/VMess/Trojan/Shadowsocks и транспортов WS/gRPC/HTTP.
-- **«Подключено», но трафик не идёт** — исправлено в 1.0.8 (главная причина): монитор сети отдавал ядру **наш собственный TUN-интерфейс** как сеть по умолчанию. На Android 9+ `registerDefaultNetworkCallback` сообщает приложению и VPN-сеть (это же отмечено в sing-box-for-android `DefaultNetworkListener`), а наш `onAvailable` её не фильтровал. Ядро через `auto_detect_interface` привязывало к `tun0` исходящие сокеты — пакеты уходили обратно в TUN, и получалось «подключено, но ничего не грузится». Теперь монитор подписывается через `requestNetwork` / `registerBestMatchingNetworkCallback` (Android 9+), игнорирует VPN-сети в колбэках и сбрасывает интерфейс только при потере именно своей сети. Также в 1.0.8: исправлен раздельный трафик «Только выбранные» (раньше `addDisallowedApplication` вызывался после `addAllowedApplication` и `VpnBuilder` бросал исключение), `findConnectionOwner` реализован через `ConnectivityManager.getConnectionOwnerUid`, уровень логов ядра поднят до `info`. Ранее в 1.0.6: `getInterfaces()` возвращал `null`, и ядро не получало ни одного интерфейса; теперь отдаёт интерфейсы из `ConnectivityManager`, а `localDNSTransport()` возвращает системный резолвер Android (`LocalResolver`).
-- **Карточка «Журнал ядра» на главной** — начиная с 1.0.8 при подключении внизу главной виден хвост журнала sing-box (файл `files/teiker.log`, уровень `info`); кнопка «Скопировать журнал» кладёт текст в буфер — пришлите его разработчику, если VPN снова не заработает.
+- **Ключ с транспортом XHTTP (xhttp/tls) не работал** — исправлено в 1.0.9: ядро sing-box (libbox 1.14.12) не поддерживает XHTTP (`unknown transport type: xhttp`) — в его конфиге транспорт просто отбрасывался, и VLESS шёл поверх обычного TCP/TLS, чего сервер не понимает. Ядро заменено на Xray-core (`AndroidLibXrayLite` v26.12.31), конфиг собирается в `XrayConfig.kt` (XHTTP, REALITY, WS, gRPC, HTTP/2, HTTPUpgrade, VMess, Trojan, Shadowsocks) и проверен `xray run -test` 26.12.31.
+- **Конфиг отклоняется ядром, VPN не стартует** — в 1.0.9 ошибка ядра Xray выводится в баннере и в карточке «Журнал ядра» (`files/teiker.log` + `files/xray-error.log`).
+- **«Подключено», но трафик не идёт** — в 1.0.8 исправлен монитор сети (раньше приложению и VPN-сеть отдавалась как default interface, и sing-box привязывал сокеты к `tun0`); сейчас мониторингом сети занимается сам Xray внутри TUN-inbound, а `com.teiker.vpn` всегда исключён из туннеля.
+- **Карточка «Журнал ядра» на главной** — начиная с 1.0.8 при подключении внизу главной виден хвост журнала ядра (`files/teiker.log`, с 1.0.9 — плюс ошибки Xray из `files/xray-error.log`); кнопка «Скопировать журнал» кладёт текст в буфер — пришлите его разработчику, если VPN снова не заработает.
 - **Подписка вернула «App not supported»** — панели вроде Remnawave проверяют устройство по HWID-заголовкам (`x-hwid`, `x-device-os`, `x-device-type`, `x-device-model`, `x-ver-os`). Начиная с 1.0.2 приложение отправляет их автоматически (постоянный HWID хранится в SharedPreferences) и разбирает ответ Xray JSON — серверы с названиями стран и городов появляются в списке «Ключи».
 - **«Достигнут лимит устройств» / «Удалите старое устройство в боте»** — в подписке включён лимит устройств HWID. Удалите старое устройство в боте сервиса и нажмите «Добавить» ещё раз; приложение зарегистрируется как новое устройство.
 - **«Прошлый запуск завершился ошибкой»** — на главной появляется карточка со стеком последнего падения (файл `files/last_crash.txt`); текст можно скопировать и прислать разработчику.
-- **«Ошибка запуска ядра» / «Не удалось подключиться»** — текст под ядром sing-box (например, ошибка конфигурации ключа или отказ сервера) выводится в баннере на главной как есть; пришлите его разработчику.
+- **«Ошибка запуска ядра» / «Не удалось подключиться»** — текст ошибки ядра Xray (например, ошибка конфигурации ключа или отказ сервера) выводится в баннере на главной как есть; пришлите его разработчику.
 
 ### Ограничения
 

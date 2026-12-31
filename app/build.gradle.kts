@@ -1,3 +1,6 @@
+import java.io.InputStream
+import java.net.URI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -12,8 +15,8 @@ android {
         applicationId = "com.teiker.vpn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.0.8"
+        versionCode = 10
+        versionName = "1.0.9"
 
         ndk {
             // libbox.aar весит ~80 МБ на ABI: в APK кладём только arm64-v8a (все современные телефоны),
@@ -80,7 +83,28 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
-    // Ядро туннеля: sing-box libbox 1.14.12 (io.nekohasekai.libbox) с JitPack.
-    // AAR мульти-ABI (arm64-v8a, armeabi-v7a, x86, x86_64), minSdk 24.
-    implementation("com.github.singbox-libbox:libbox-android:1.14.12")
+    // Ядро туннеля: Xray-core — libv2ray.aar из 2dust/AndroidLibXrayLite (v26.12.31).
+    // Нужно для транспорта XHTTP (xhttpSettings), которого нет в sing-box.
+    // AAR мульти-ABI (arm64-v8a, armeabi-v7a, x86, x86_64), в APK попадает только arm64-v8a.
+    // Файл ~64 МБ и в git не хранится: задание downloadLibV2rayAar скачивает его при сборке.
+    implementation(files("libs/libv2ray.aar"))
 }
+
+// Скачивание libv2ray.aar (Xray-core) при первой сборке, если файла нет в app/libs.
+val libV2rayAar = layout.projectDirectory.file("libs/libv2ray.aar").asFile
+val downloadLibV2rayAar = tasks.register("downloadLibV2rayAar") {
+    outputs.file(libV2rayAar)
+    onlyIf { !libV2rayAar.exists() || libV2rayAar.length() < 30_000_000L }
+    doLast {
+        libV2rayAar.parentFile.mkdirs()
+        val url = "https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.31/libv2ray.aar"
+        val input: InputStream = URI.create(url).toURL().openStream()
+        try {
+            libV2rayAar.outputStream().use { output -> input.copyTo(output) }
+        } finally {
+            input.close()
+        }
+        require(libV2rayAar.length() == 64_021_219L) { "libv2ray.aar скачан не полностью: ${libV2rayAar.length()} байт" }
+    }
+}
+tasks.named("preBuild") { dependsOn(downloadLibV2rayAar) }

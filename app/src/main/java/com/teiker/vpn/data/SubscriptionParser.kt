@@ -168,6 +168,10 @@ object JsonSubscriptionParser {
                 xhttp?.let {
                     params["path"] = it.optString("path", "/").ifBlank { "/" }
                     it.optString("host").takeIf { h -> h.isNotBlank() }?.let { h -> params["host"] = h }
+                    it.optString("mode").takeIf { m -> m.isNotBlank() }?.let { m -> params["mode"] = m }
+                    // Исходный объект xhttpSettings целиком (mode, extra, xmux и т.д.):
+                    // Xray-ядро использует его как есть, без потери настроек панели.
+                    params["xhttpRaw"] = it.toString()
                 }
             }
         }

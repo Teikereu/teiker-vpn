@@ -15,3 +15,6 @@ keystore-credentials.txt
 .DS_Store
 captures/
 *.apk
+
+# Ядро Xray (libv2ray.aar, ~64 МБ) Gradle скачивает сам при сборке
+app/libs/*.aar

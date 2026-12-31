@@ -50,7 +50,7 @@ object EngineProvider {
     fun get(): TunnelEngine = cached ?: create().also { cached = it }
 
     private fun create(): TunnelEngine {
-        if (SingBoxEngine.isAvailable()) return SingBoxEngine
+        if (XrayEngine.isAvailable()) return XrayEngine
         return DemoEngine
     }
 }
