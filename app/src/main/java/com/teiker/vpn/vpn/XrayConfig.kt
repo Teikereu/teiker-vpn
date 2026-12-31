@@ -27,6 +27,10 @@ object XrayConfig {
     )
 
     fun build(profile: VpnProfile, mtu: Int, errorLogPath: String): String {
+        profile.params["rawConfig"]?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { return buildFromSubscriptionConfig(raw, mtu, errorLogPath) }
+        }
+
         val root = JSONObject()
 
         root.put(
@@ -48,24 +52,7 @@ object XrayConfig {
                 .put("hosts", JSONObject())
         )
 
-        root.put(
-            "inbounds",
-            JSONArray().put(
-                JSONObject()
-                    .put("tag", "tun")
-                    .put("protocol", "tun")
-                    .put(
-                        "settings",
-                        JSONObject().put("name", "xray0").put("MTU", mtu)
-                    )
-                    .put(
-                        "sniffing",
-                        JSONObject()
-                            .put("enabled", true)
-                            .put("destOverride", JSONArray().put("http").put("tls").put("quic"))
-                    )
-            )
-        )
+        root.put("inbounds", JSONArray().put(tunInbound(mtu)))
 
         root.put(
             "outbounds",
@@ -104,6 +91,126 @@ object XrayConfig {
 
     private fun rule(outbound: String): JSONObject =
         JSONObject().put("type", "field").put("outboundTag", outbound)
+
+    private fun tunInbound(mtu: Int): JSONObject = JSONObject()
+        .put("tag", "tun")
+        .put("protocol", "tun")
+        .put(
+            "settings",
+            JSONObject().put("name", "xray0").put("MTU", mtu)
+        )
+        .put(
+            "sniffing",
+            JSONObject()
+                .put("enabled", true)
+                .put("destOverride", JSONArray().put("http").put("tls").put("quic"))
+        )
+
+    /**
+     * Конфиг подписки ЦЕЛИКОМ — так же, как его запускают Happ/Incy/v2rayNG.
+     *
+     * Панель отдаёт полный Xray-конфиг: пул аутбаунов (теги proxy / pool…), балансировщик
+     * AUTO (leastLoad по observatory), burstObservatory, dns (1.1.1.1/1.0.0.1 UseIPv4) и
+     * routing (.ru/.su напрямую, реклама и udp/443 в block, всё остальное — через AUTO).
+     * Раньше приложение брало из него только один первый аутбаунд и теряло пул, балансировщик
+     * и проверку живучести — если первый сервер заблокирован (TLS-рукопожатие до него не
+     * проходит), туннель не поднимался, хотя в других клиентах тот же ключ работает.
+     *
+     * Меняем только то, что нужно для телефона:
+     *  - log — пишем в файл журнала teiker;
+     *  - inbounds — только наш TUN (socks/http панели не нужны);
+     *  - routing — в начало добавляем перехват DNS из TUN (порт 53 → dns-out) и
+     *    резервное правило «всё через прокси/балансировщик», если панель его не дала;
+     *  - outbounds — только добавляем dns-out, если его нет.
+     */
+    private fun buildFromSubscriptionConfig(raw: String, mtu: Int, errorLogPath: String): String {
+        val root = JSONObject(raw)
+        root.remove("remarks")
+
+        root.put(
+            "log",
+            JSONObject()
+                .put("loglevel", "info")
+                .put("access", "none")
+                .put("error", errorLogPath)
+        )
+        root.put("inbounds", JSONArray().put(tunInbound(mtu)))
+
+        // DNS: если панель не дала серверов — обычные 1.1.1.1/1.0.0.1 через прокси.
+        val dns = root.optJSONObject("dns")
+        if (dns == null || (dns.optJSONArray("servers")?.length() ?: 0) == 0) {
+            root.put(
+                "dns",
+                JSONObject()
+                    .put("tag", DNS_TAG)
+                    .put("servers", JSONArray().put("1.1.1.1").put("1.0.0.1"))
+                    .put("queryStrategy", "UseIPv4")
+                    .put("hosts", JSONObject())
+            )
+        }
+
+        // Аутбауны пула как есть (старый формат settings.vnext переводим в плоский settings —
+        // Xray 26.x его требует) + dns-out для DNS из TUN.
+        val srcOutbounds = root.optJSONArray("outbounds") ?: JSONArray()
+        val outbounds = JSONArray()
+        var hasDnsOut = false
+        var primaryTag: String? = null
+        for (i in 0 until srcOutbounds.length()) {
+            val src = srcOutbounds.optJSONObject(i) ?: continue
+            val normalized = normalizeOutbound(src, i)
+            outbounds.put(normalized)
+            val proto = normalized.optString("protocol").lowercase()
+            val tag = normalized.optString("tag")
+            if (proto == "dns" || tag == "dns-out") hasDnsOut = true
+            if (primaryTag == null && (proto == "vless" || proto == "vmess" || proto == "trojan" || proto == "shadowsocks")) {
+                primaryTag = tag
+            }
+        }
+        if (!hasDnsOut) {
+            outbounds.put(JSONObject().put("tag", "dns-out").put("protocol", "dns"))
+        }
+        root.put("outbounds", outbounds)
+
+        // Маршрутизация панели как есть + наши правила для TUN в начале.
+        val routing = root.optJSONObject("routing") ?: JSONObject().also { root.put("routing", it) }
+        if (!routing.has("domainStrategy")) routing.put("domainStrategy", "AsIs")
+        val oldRules = routing.optJSONArray("rules") ?: JSONArray()
+        val rules = JSONArray()
+        rules.put(rule("dns-out").put("inboundTag", JSONArray().put("tun")).put("port", "53"))
+        for (i in 0 until oldRules.length()) {
+            oldRules.opt(i)?.let { rules.put(it) }
+        }
+        // Резервное правило, если в конфиге подписки нет правила «всё через прокси».
+        val balancers = routing.optJSONArray("balancers")
+        val balancerTag = balancers?.optJSONObject(0)?.optString("tag")?.takeIf { it.isNotBlank() }
+        val fallback = JSONObject().put("type", "field").put("network", "tcp,udp")
+        if (balancerTag != null) {
+            fallback.put("balancerTag", balancerTag)
+            rules.put(fallback)
+        } else if (primaryTag != null) {
+            fallback.put("outboundTag", primaryTag)
+            rules.put(fallback)
+        }
+        routing.put("rules", rules)
+
+        if (!root.has("policy")) {
+            root.put(
+                "policy",
+                JSONObject().put(
+                    "levels",
+                    JSONObject().put(
+                        "8",
+                        JSONObject()
+                            .put("handshake", 4)
+                            .put("connIdle", 300)
+                            .put("uplinkOnly", 1)
+                            .put("downlinkOnly", 1)
+                    )
+                )
+            )
+        }
+        return root.toString()
+    }
 
     private fun proxyOutbound(p: VpnProfile): JSONObject {
         // Сначала пробуем исходный аутбаунд из подписки (как Happ/Incy/v2rayNG):
@@ -169,11 +276,11 @@ object XrayConfig {
      *  - security: если поле отсутствует, выводим из наличия tlsSettings / realitySettings
      *    (иначе Xray считает VLESS незашифрованным и отклоняет конфиг).
      */
-    private fun proxyOutboundFromRaw(raw: String): JSONObject {
+    private fun proxyOutboundFromRaw(raw: String, tag: String = "proxy"): JSONObject {
         val src = JSONObject(raw)
         val proto = src.optString("protocol").lowercase().ifBlank { "vless" }
         val o = JSONObject()
-            .put("tag", "proxy")
+            .put("tag", tag)
             .put("protocol", proto)
 
         val settingsSrc = src.optJSONObject("settings") ?: JSONObject()
@@ -218,6 +325,29 @@ object XrayConfig {
             val k = keys.next()
             to.put(k, from.opt(k))
         }
+    }
+
+    /**
+     * Нормализует один аутбаунд из конфига подписки под Xray 26.x, сохраняя его тег
+     * (proxy / pool-1 / …) и остальные поля (mux, sockopt и т.п.). Прокси-аутбауны
+     * переводятся из старого формата settings.vnext / settings.servers в плоский settings.
+     */
+    private fun normalizeOutbound(ob: JSONObject, index: Int): JSONObject {
+        val proto = ob.optString("protocol").lowercase()
+        if (proto == "vless" || proto == "vmess" || proto == "trojan" || proto == "shadowsocks") {
+            val tag = ob.optString("tag").takeIf { it.isNotBlank() } ?: "proxy"
+            val converted = runCatching { proxyOutboundFromRaw(ob.toString(), tag) }.getOrNull()
+            if (converted != null) {
+                val keys = ob.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    if (!converted.has(k)) converted.put(k, ob.opt(k))
+                }
+                return converted
+            }
+        }
+        if (ob.optString("tag").isBlank()) ob.put("tag", "out-$index")
+        return ob
     }
 
     private fun normalizeRawStreamSettings(s: JSONObject, proto: String, flatSettings: JSONObject): JSONObject {

@@ -131,12 +131,13 @@ class TeikerVpnService : VpnService() {
     }
 
     /**
-     * Если выбранный ключ из подписки сохранён старой версией без исходного Xray-аутбаунда
-     * (rawOutbound), тихо перезагружаем подписку и подхватываем свежие параметры сервера
-     * (path, host, mode и т.д.). Ошибка обновления не мешает подключению — пробуем как есть.
+     * Если выбранный ключ из подписки сохранён старой версией без полного конфига подписки
+     * (rawConfig — все аутбауны пула, балансировщик AUTO, observatory), тихо перезагружаем
+     * подписку и подхватываем его. Так же обновляем ключи с одним rawOutbound из 1.0.12–1.0.14.
+     * Ошибка обновления не мешает подключению — пробуем как есть.
      */
     private fun refreshProfileFromSubscriptionIfNeeded(profile: VpnProfile): VpnProfile {
-        if (!profile.params["rawOutbound"].isNullOrBlank()) return profile
+        if (!profile.params["rawConfig"].isNullOrBlank()) return profile
         val url = SubscriptionFetcher.lastUrl(this) ?: return profile
         return try {
             val resp = SubscriptionFetcher.fetch(this, url)
@@ -151,8 +152,20 @@ class TeikerVpnService : VpnService() {
             val store = ProfileStore.get(this)
             store.mergeProfiles(parsed.profiles)
             EngineLog.append(this, "обновление подписки: получено серверов ${parsed.profiles.size}")
-            val active = store.activeProfile()
-            if (active != null && active.id == profile.id) active else profile
+            val updated = store.activeProfile()
+            if (updated != null && updated.id == profile.id && !updated.params["rawConfig"].isNullOrBlank()) {
+                return updated
+            }
+            // Активный профиль мог быть создан из другого аутбаунда той же конфигурации —
+            // ищем свежий профиль с тем же названием ключа и переключаемся на него.
+            val byName = store.profiles.value.firstOrNull {
+                it.name == profile.name && !it.params["rawConfig"].isNullOrBlank()
+            }
+            if (byName != null) {
+                store.selectProfile(byName.id)
+                return byName
+            }
+            profile
         } catch (t: Throwable) {
             EngineLog.append(this, "обновление подписки не удалось: ${t.message ?: t.javaClass.simpleName}")
             profile

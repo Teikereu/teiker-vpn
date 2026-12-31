@@ -76,10 +76,13 @@ object XrayEngine : TunnelEngine {
                 "===== teiker ${BuildConfig.VERSION_NAME}: запуск Xray (${runCatching { Libv2ray.checkVersionX() }.getOrDefault("?")}), " +
                     "ключ «${profile.name}» (${profile.protocol} ${profile.host}:${profile.port}, ${profile.transport}/${profile.security}) ====="
             )
-            val configSource = if (!profile.params["rawOutbound"].isNullOrBlank()) {
-                "аутбаунд из подписки (как есть)"
-            } else {
-                "собран из полей ключа (${profile.transport}, path=${profile.params["path"].orEmpty().ifBlank { "-" }}, host=${profile.params["host"].orEmpty().ifBlank { "-" }})"
+            val configSource = when {
+                !profile.params["rawConfig"].isNullOrBlank() ->
+                    "конфиг подписки целиком (как Happ/Incy/v2rayNG): пул аутбаунов, балансировщик, DNS и маршруты панели"
+                !profile.params["rawOutbound"].isNullOrBlank() ->
+                    "аутбаунд из подписки (как есть)"
+                else ->
+                    "собран из полей ключа (${profile.transport}, path=${profile.params["path"].orEmpty().ifBlank { "-" }}, host=${profile.params["host"].orEmpty().ifBlank { "-" }})"
             }
             EngineLog.append(svc, "конфиг: $configSource")
             logOutboundSummary(svc, profile)
@@ -125,6 +128,30 @@ object XrayEngine : TunnelEngine {
     /** Короткая сводка параметров прокси-аутбаунда для журнала (без секретов). */
     private fun logOutboundSummary(context: Context, profile: VpnProfile) {
         runCatching {
+            val cfg = profile.params["rawConfig"]
+            if (!cfg.isNullOrBlank()) {
+                val root = org.json.JSONObject(cfg)
+                val obs = root.optJSONArray("outbounds") ?: org.json.JSONArray()
+                val tags = ArrayList<String>()
+                for (i in 0 until obs.length()) {
+                    val ob = obs.optJSONObject(i) ?: continue
+                    tags.add("${ob.optString("tag", "?")}:${ob.optString("protocol", "?")}")
+                }
+                val bal = root.optJSONObject("routing")?.optJSONArray("balancers")
+                val balTags = ArrayList<String>()
+                if (bal != null) for (i in 0 until bal.length()) {
+                    bal.optJSONObject(i)?.optString("tag")?.takeIf { it.isNotBlank() }?.let { balTags.add(it) }
+                }
+                val alive = ArrayList<String>()
+                if (root.has("observatory")) alive.add("observatory")
+                if (root.has("burstObservatory")) alive.add("burstObservatory")
+                EngineLog.append(
+                    context,
+                    "конфиг подписки: аутбауны [${tags.joinToString(", ")}]" +
+                        (if (balTags.isEmpty()) "" else ", балансировщик [${balTags.joinToString(", ")}]") +
+                        (if (alive.isEmpty()) "" else ", ${alive.joinToString("/")}")
+                )
+            }
             val raw = profile.params["rawOutbound"]
             if (raw.isNullOrBlank()) {
                 EngineLog.append(

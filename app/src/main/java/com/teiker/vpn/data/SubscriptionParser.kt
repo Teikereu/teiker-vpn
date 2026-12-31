@@ -63,17 +63,26 @@ object JsonSubscriptionParser {
         configs.forEach { cfg ->
             val remarks = cfg.optString("remarks").trim()
             val outbounds = cfg.optJSONArray("outbounds") ?: JSONArray()
-            var found = false
+            var profile: VpnProfile? = null
             for (i in 0 until outbounds.length()) {
                 val ob = outbounds.optJSONObject(i) ?: continue
                 if (ob.optString("protocol").lowercase() !in PROXY_PROTOCOLS) continue
-                val profile = parseOutbound(ob, remarks)
-                if (profile != null) {
-                    profiles.add(profile)
-                    found = true
+                val p = parseOutbound(ob, remarks)
+                if (p != null) {
+                    profile = p
+                    break
                 }
             }
-            if (!found && remarks.isNotBlank()) notices.add(remarks)
+            if (profile != null) {
+                // Один ключ = одна конфигурация Xray из подписки целиком, как в Happ/Incy/v2rayNG:
+                // сохраняем весь JSON конфига (все аутбауны пула, балансировщик AUTO, observatory,
+                // dns, routing), чтобы ядро само выбирало живой сервер из пула, а не первый аутбаунд.
+                val params = HashMap(profile.params)
+                params["rawConfig"] = cfg.toString()
+                profiles.add(profile.copy(params = params))
+            } else if (remarks.isNotBlank()) {
+                notices.add(remarks)
+            }
         }
 
         return ParsedSubscription(profiles.distinctBy { it.uri }, notices.toList())
