@@ -82,6 +82,7 @@ object XrayEngine : TunnelEngine {
                 "собран из полей ключа (${profile.transport}, path=${profile.params["path"].orEmpty().ifBlank { "-" }}, host=${profile.params["host"].orEmpty().ifBlank { "-" }})"
             }
             EngineLog.append(svc, "конфиг: $configSource")
+            logOutboundSummary(svc, profile)
             val config = XrayConfig.build(profile, MTU, svc.xrayErrorLogPath())
             val pfd = svc.createTun()
             val c = Libv2ray.newCoreController(Callback(svc))
@@ -90,6 +91,16 @@ object XrayEngine : TunnelEngine {
             }
             controller = c
             c.startLoop(config, pfd.fd)
+            // Самопроверка: измеряем задержку до google через поднятый туннель.
+            // Пишем результат в журнал — сразу видно, работает ли прокси или нет.
+            Thread({
+                try {
+                    val ms = c.measureDelay("https://www.google.com/generate_204", 8L)
+                    EngineLog.append(svc, "проверка через туннель: $ms мс")
+                } catch (t: Throwable) {
+                    EngineLog.append(svc, "проверка через туннель не удалась: ${t.message ?: t.javaClass.simpleName}")
+                }
+            }, "teiker-selftest").apply { isDaemon = true }.start()
             true
         } catch (t: Throwable) {
             Log.e(TAG, "start failed", t)
@@ -109,6 +120,33 @@ object XrayEngine : TunnelEngine {
         val svc = service
         service = null
         svc?.closeTun()
+    }
+
+    /** Короткая сводка параметров прокси-аутбаунда для журнала (без секретов). */
+    private fun logOutboundSummary(context: Context, profile: VpnProfile) {
+        runCatching {
+            val raw = profile.params["rawOutbound"]
+            if (raw.isNullOrBlank()) {
+                EngineLog.append(
+                    context,
+                    "аутбаунд: ${profile.protocol} ${profile.transport}/${profile.security} " +
+                        "path=${profile.params["path"].orEmpty().ifBlank { "-" }} host=${profile.params["host"].orEmpty().ifBlank { "-" }}"
+                )
+                return
+            }
+            val ob = org.json.JSONObject(raw)
+            val ss = ob.optJSONObject("streamSettings")
+            val xs = ss?.optJSONObject("xhttpSettings") ?: ss?.optJSONObject("splithttpSettings")
+            val ts = ss?.optJSONObject("tlsSettings")
+            val rs = ss?.optJSONObject("realitySettings")
+            EngineLog.append(
+                context,
+                "аутбаунд: ${ob.optString("protocol")} network=${ss?.optString("network") ?: "-"} " +
+                    "security=${ss?.optString("security") ?: "-"} sni=${ts?.optString("serverName") ?: rs?.optString("serverName") ?: "-"} " +
+                    "path=${xs?.optString("path") ?: "-"} host=${xs?.optString("host") ?: "-"} mode=${xs?.optString("mode") ?: "-"} " +
+                    "alpn=${ts?.optJSONArray("alpn")?.toString() ?: "-"}"
+            )
+        }
     }
 
     private fun ensureInit(app: Context) {

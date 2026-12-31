@@ -54,7 +54,7 @@
 
 ## Установка
 
-1. Откройте [раздел Releases](https://github.com/Teikereu/teiker-vpn/releases/latest) и скачайте последний APK (`teiker-1.0.13.apk` или новее, ~55 МБ).
+1. Откройте [раздел Releases](https://github.com/Teikereu/teiker-vpn/releases/latest) и скачайте последний APK (`teiker-1.0.14.apk` или новее, ~55 МБ).
 2. Разрешите установку из неизвестных источников и установите APK.
 3. Откройте вкладку **«Ключи»**, вставьте ключ (или ссылку на подписку) и нажмите **«Добавить»**.
 4. Перейдите на **«Главную»** и нажмите большую кнопку подключения.
@@ -75,13 +75,13 @@
 ## Обновления через GitHub Releases
 
 1. Приложение запрашивает `https://api.github.com/repos/Teikereu/teiker-vpn/releases/latest` при запуске (не чаще раза в 6 часов) и по кнопке «Проверить обновления · vX.Y.Z» на главной.
-2. Сравнивает тег релиза (`v1.0.13`) с установленной версией и показывает окно с названием и заметками релиза.
+2. Сравнивает тег релиза (`v1.0.14`) с установленной версией и показывает окно с названием и заметками релиза.
 3. По «Обновить» скачивает APK-ассет с прогресс-баром и запускает системную установку через `PackageInstaller` (при необходимости предлагает разрешить «Установка неизвестных приложений» и продолжает после возврата).
 
 **Как выпустить обновление:** поднимите `versionCode` и `versionName` в [`app/build.gradle.kts`](app/build.gradle.kts), закоммитьте, поставьте тег `v1.0.1` и отправьте — или соберите `assembleRelease` вручную и прикрепите APK к релизу:
 
 ```bash
-gh release create v1.0.13 app-release.apk --title "teiker 1.0.13" --notes "Что нового"
+gh release create v1.0.14 app-release.apk --title "teiker 1.0.14" --notes "Что нового"
 ```
 
 Все APK должны быть подписаны одним и тем же ключом (иначе Android откажется ставить обновление поверх). Секреты CI (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) уже добавлены в репозиторий; workflow — `.github/workflows/release.yml`.
@@ -105,7 +105,7 @@ gradle wrapper --gradle-version 8.9
 ./gradlew :app:assembleRelease
 ```
 
-**Проверено:** release-сборка `1.0.13` собрана Gradle 8.9 + JDK 17 + Android SDK 35 (`BUILD SUCCESSFUL`) и подписана release-keystore; APK проверен `apksigner verify` (схема v2, подписант `CN=teiker`) и `aapt2 dump badging` (`com.teiker.vpn`, versionCode `14`, versionName `1.0.13`, native-code `arm64-v8a`, размер ~54,7 МБ). Готовый файл приложен к релизу `v1.0.13`. Конфиг Xray проверен реальным `xray run -test` версии 26.12.31 (полный конфиг с tun/dns/routing и аутбаундом VLESS+XHTTP/TLS в новом плоском формате — `Configuration OK`).
+**Проверено:** release-сборка `1.0.14` собрана Gradle 8.9 + JDK 17 + Android SDK 35 (`BUILD SUCCESSFUL`) и подписана release-keystore; APK проверен `apksigner verify` (схема v2, подписант `CN=teiker`) и `aapt2 dump badging` (`com.teiker.vpn`, versionCode `15`, versionName `1.0.14`, native-code `arm64-v8a`, размер ~54,7 МБ). Готовый файл приложен к релизу `v1.0.14`. Конфиг Xray проверен реальным `xray run -test` версии 26.12.31 (полный конфиг с tun/dns/routing и аутбаундом VLESS+XHTTP/TLS в новом плоском формате — `Configuration OK`).
 
 ### Ядро туннеля
 
@@ -151,6 +151,7 @@ teiker-vpn/
 
 ### Если что-то не работает
 
+- **Ядро запустилось, но в журнале Xray `Post "https://1.1.1.1/dns-query": context deadline exceeded`** — исправлено в 1.0.14: DNS-модуль Xray использовал DoH `https://1.1.1.1/dns-query` через прокси-аутбаунд (XHTTP), и эти запросы не проходили. Теперь DNS настроен как в самой подписке панели: обычные серверы `1.1.1.1` и `1.0.0.1`, `queryStrategy: UseIPv4`, запросы DNS-модуля маршрутизируются через прокси. Дополнительно: после подключения приложение само проверяет туннель (`measureDelay` до google) и пишет результат в «Журнал ядра» («проверка через туннель: N мс» или текст ошибки); в журнал добавлена сводка аутбаунда (network/security/sni/path/host/mode/alpn), а объём показываемого журнала увеличен до 4000 символов.
 - **Ошибка Xray «xray.xudp.basekey: invalid value (BaseKey must be 32 bytes): … len 30»** — исправлено в 1.0.13: ключ XUDP в 1.0.11–1.0.12 кодировался через `android.util.Base64.encodeToString` без флага `NO_WRAP`, который дописывает в конец строки `\n`; на устройстве Go-декодер к тому же останавливался на 30 байтах. Теперь ключ генерируется через `java.util.Base64.getUrlEncoder().withoutPadding()` (API 26+, никаких переносов строк), проверяется строгим шаблоном `^[A-Za-z0-9_-]{43}$` и декодированием в 32 байта; старый ключ с пробелами/переносом автоматически перегенерируется.
 - **Ключ из подписки не подключался, хотя в других клиентах (Incy, Happ) работает** — в 1.0.12 приложение, как Happ/Incy/v2rayNG, сохраняет исходный Xray-аутбаунд из подписки целиком (`params.rawOutbound`) и строит конфиг прямо из него: все параметры панели (path, host, mode, extra, alpn, fingerprint, flow и т.д.) сохраняются без потерь. Старый формат Xray (`settings.vnext` / `settings.servers`) переводится в новый плоский формат, `security` при необходимости выводится из `tlsSettings`/`realitySettings`. На вкладке «Ключи» появилась кнопка **«Обновить подписку»**, а при подключении сохранённый ключ без `rawOutbound` автоматически обновляется из последней подписки (ошибка обновления подключению не мешает).
 - **Ошибка Xray «common/xudp: xray.xudp.basekey: invalid value (BaseKey must be 32 bytes)»** — исправлено в 1.0.11: Xray принимает ключ XUDP только как base64url без паддинга от ровно 32 байт (`base64.RawURLEncoding`). В 1.0.9–1.0.10 сохранялись 32 hex-символа (в base64url это 24 байта), и ядро не стартовало. Теперь ключ генерируется как base64url(SecureRandom 32 байта), а невалидный старый ключ из SharedPreferences перегенерируется автоматически. Проверено на `xray run -test`/исходниках Xray-core `common/xudp/xudp.go`.

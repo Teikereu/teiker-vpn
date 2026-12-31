@@ -39,10 +39,12 @@ object XrayConfig {
 
         root.put(
             "dns",
+            //Такие же DNS, как в подписке панели: обычные 1.1.1.1/1.0.0.1 через прокси
+            // (DoH https://1.1.1.1/dns-query через XHTTP давал context deadline exceeded).
             JSONObject()
                 .put("tag", DNS_TAG)
-                // DoH по IP адресу: запрос уходит через прокси-аутбаунд (правило ниже).
-                .put("servers", JSONArray().put("https://1.1.1.1/dns-query"))
+                .put("servers", JSONArray().put("1.1.1.1").put("1.0.0.1"))
+                .put("queryStrategy", "UseIPv4")
                 .put("hosts", JSONObject())
         )
 

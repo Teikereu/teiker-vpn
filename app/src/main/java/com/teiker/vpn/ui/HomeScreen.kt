@@ -166,7 +166,7 @@ fun HomeScreen(onOpenKeys: () -> Unit) {
     var logText by remember { mutableStateOf("") }
     LaunchedEffect(state.state) {
         while (true) {
-            logText = if (state.state == VpnState.DISCONNECTED) "" else EngineLog.read(context, 1500)
+            logText = if (state.state == VpnState.DISCONNECTED) "" else EngineLog.read(context, 4000)
             delay(2000)
         }
     }
